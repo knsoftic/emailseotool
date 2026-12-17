@@ -26,6 +26,12 @@
                     <a href="{{ route('admin.users.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.users.*')])>
                         <i class="bi bi-people"></i> Users
                     </a>
+                    <a href="{{ route('admin.email-accounts.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.email-accounts.*')])>
+                        <i class="bi bi-envelope-at"></i> Email Accounts
+                    </a>
+                    <a href="{{ route('admin.domains.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.domains.*')])>
+                        <i class="bi bi-globe2"></i> Domains
+                    </a>
 
                     <div class="sidebar-label">Account</div>
                     <a href="{{ route('admin.password.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.password.*')])>
@@ -57,6 +63,7 @@
 
             <main class="app-content">
                 @include('partials.flash')
+                @include('partials.generated-password')
                 @yield('content')
             </main>
         </div>

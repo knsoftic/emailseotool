@@ -98,13 +98,21 @@ class AdminPanelTest extends TestCase
 
         $this->actingAs($admin, 'admin')->post('/admin/users', [
             'name' => 'Usman',
+            'username' => 'Usman',
             'email' => 'usman@example.com',
+            'phone' => '+92 300 1234567',
             'password' => 'secret-pass-123',
             'password_confirmation' => 'secret-pass-123',
             'is_active' => '1',
-        ])->assertRedirect(route('admin.users.index'));
+            'storage_limit_mb' => '2048',
+            'daily_send_limit' => '100',
+            'expires_at' => '',
+        ])->assertRedirect()->assertSessionMissing('generated_password');
 
         $user = User::where('email', 'usman@example.com')->firstOrFail();
+        $this->assertSame('usman', $user->username);
+        $this->assertSame(2048, $user->storage_limit_mb);
+        $this->assertNull($user->expires_at);
         $this->assertTrue($user->is_active);
         $this->assertTrue(Hash::check('secret-pass-123', $user->password));
     }
@@ -117,13 +125,18 @@ class AdminPanelTest extends TestCase
 
         $this->actingAs($admin, 'admin')->put("/admin/users/{$user->id}", [
             'name' => 'Renamed',
+            'username' => $user->username,
             'email' => $user->email,
+            'storage_limit_mb' => 4096,
+            'daily_send_limit' => 250,
             'password' => '',
             'password_confirmation' => '',
             'is_active' => '0',
-        ])->assertRedirect(route('admin.users.index'));
+        ])->assertRedirect(route('admin.users.show', $user));
 
         $user->refresh();
+        $this->assertSame(4096, $user->storage_limit_mb);
+        $this->assertSame(250, $user->daily_send_limit);
         $this->assertSame('Renamed', $user->name);
         $this->assertFalse($user->is_active);
         $this->assertSame($oldHash, $user->password);
@@ -136,9 +149,12 @@ class AdminPanelTest extends TestCase
 
         $this->actingAs($admin, 'admin')->put("/admin/users/{$user->id}", [
             'name' => 'No Password Field',
+            'username' => $user->username,
             'email' => $user->email,
+            'storage_limit_mb' => 2048,
+            'daily_send_limit' => 100,
             'is_active' => '1',
-        ])->assertRedirect(route('admin.users.index'));
+        ])->assertRedirect(route('admin.users.show', $user));
 
         $this->assertSame('No Password Field', $user->fresh()->name);
     }

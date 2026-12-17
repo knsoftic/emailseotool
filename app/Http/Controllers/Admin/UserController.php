@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\EmailLog;
 use App\Models\User;
+use App\Support\MailboxPassword;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -21,11 +25,17 @@ class UserController extends Controller
         $status = $request->query('status');
 
         $users = User::query()
+            ->withCount('emailAccounts')
+            ->withSum('emailAccounts', 'quota_mb')
             ->when($search, fn ($query) => $query->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
-                ->orWhere('email', 'like', "%{$search}%")))
-            ->when($status === 'active', fn ($query) => $query->where('is_active', true))
+                ->orWhere('email', 'like', "%{$search}%")
+                ->orWhere('username', 'like', "%{$search}%")
+                ->orWhere('phone', 'like', "%{$search}%")))
+            ->when($status === 'active', fn ($query) => $query->where('is_active', true)
+                ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now())))
             ->when($status === 'suspended', fn ($query) => $query->where('is_active', false))
+            ->when($status === 'expired', fn ($query) => $query->where('is_active', true)->where('expires_at', '<=', now()))
             ->latest()
             ->paginate(10)
             ->withQueryString();
@@ -35,23 +45,42 @@ class UserController extends Controller
 
     public function create(): View
     {
-        return view('admin.users.create', ['user' => new User(['is_active' => true])]);
+        return view('admin.users.create', ['user' => new User([
+            'is_active' => true,
+            'storage_limit_mb' => config('mailserver.defaults.user_storage_mb'),
+            'daily_send_limit' => config('mailserver.defaults.user_daily_send_limit'),
+        ])]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'confirmed', Password::defaults()],
-            'is_active' => ['boolean'],
+        $data = $this->validated($request);
+
+        $generated = blank($data['password'] ?? null);
+        $password = $generated ? MailboxPassword::generate(12) : $data['password'];
+
+        $user = User::create(['password' => $password] + $data);
+
+        return redirect()->route('admin.users.show', $user)
+            ->with('success', "User {$user->name} created. They log in at ".route('login').'.')
+            ->with($generated ? ['generated_password' => ['for' => $user->email, 'password' => $password, 'kind' => 'Login password']] : []);
+    }
+
+    public function show(User $user): View
+    {
+        $user->load(['emailAccounts' => fn ($query) => $query->with('domain')->orderBy('email')]);
+
+        $accountIds = $user->emailAccounts->pluck('id');
+        $logs = EmailLog::whereIn('email_account_id', $accountIds);
+
+        return view('admin.users.show', [
+            'user' => $user,
+            'allocatedMb' => (int) $user->emailAccounts->sum('quota_mb'),
+            'usedBytes' => (int) $user->emailAccounts->sum('used_bytes'),
+            'sentToday' => (clone $logs)->where('direction', EmailLog::DIRECTION_OUT)->where('created_at', '>=', today())->count(),
+            'sentTotal' => (clone $logs)->where('direction', EmailLog::DIRECTION_OUT)->count(),
+            'receivedTotal' => (clone $logs)->where('direction', EmailLog::DIRECTION_IN)->count(),
         ]);
-
-        $data['is_active'] = $request->boolean('is_active');
-
-        User::create($data);
-
-        return redirect()->route('admin.users.index')->with('success', 'User created successfully.');
     }
 
     public function edit(User $user): View
@@ -61,14 +90,14 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user)],
-            'password' => ['nullable', 'confirmed', Password::defaults()],
-            'is_active' => ['boolean'],
-        ]);
+        $data = $this->validated($request, $user);
 
-        $data['is_active'] = $request->boolean('is_active');
+        $allocated = $user->allocatedQuotaMb();
+        if ($data['storage_limit_mb'] < $allocated) {
+            throw ValidationException::withMessages([
+                'storage_limit_mb' => "This user's mailboxes already have {$allocated} MB of quota. Lower their quotas first or keep the limit at {$allocated} MB or more.",
+            ]);
+        }
 
         // Leave the password unchanged when the field is left blank.
         if (blank($data['password'] ?? null)) {
@@ -77,13 +106,67 @@ class UserController extends Controller
 
         $user->update($data);
 
-        return redirect()->route('admin.users.index')->with('success', 'User updated successfully.');
+        return redirect()->route('admin.users.show', $user)->with('success', 'User updated successfully.');
     }
 
     public function destroy(User $user): RedirectResponse
     {
         $user->delete();
 
-        return redirect()->route('admin.users.index')->with('success', 'User deleted successfully.');
+        return redirect()->route('admin.users.index')->with('success', "User {$user->name} and their mailboxes were deleted.");
+    }
+
+    /** Suspend or activate. */
+    public function toggleStatus(User $user): RedirectResponse
+    {
+        $user->update(['is_active' => ! $user->is_active]);
+
+        return back()->with('success', $user->is_active
+            ? "{$user->name} is active again and can log in."
+            : "{$user->name} is suspended and has been logged out of the user panel.");
+    }
+
+    /** New random login password, shown once. */
+    public function resetPassword(User $user): RedirectResponse
+    {
+        $password = MailboxPassword::generate(12);
+        $user->update(['password' => $password]);
+
+        return back()
+            ->with('success', "New login password set for {$user->name}.")
+            ->with('generated_password', ['for' => $user->email, 'password' => $password, 'kind' => 'Login password']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validated(Request $request, ?User $user = null): array
+    {
+        $request->merge([
+            'username' => Str::lower(trim((string) $request->input('username'))),
+            'phone' => trim((string) $request->input('phone')) ?: null,
+        ]);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'username' => ['required', 'string', 'min:3', 'max:50', 'regex:/^[a-z0-9._-]+$/', Rule::unique('users', 'username')->ignore($user)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user)],
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ()\-]{7,30}$/'],
+            'password' => ['nullable', 'confirmed', Password::defaults()],
+            'is_active' => ['boolean'],
+            'storage_limit_mb' => ['required', 'integer', 'min:10', 'max:10485760'],
+            'daily_send_limit' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'expires_at' => ['nullable', 'date'],
+        ], [
+            'username.regex' => 'Use lowercase letters, digits, dots, hyphens or underscores.',
+            'phone.regex' => 'Enter a phone number like +92 300 1234567.',
+        ]);
+
+        $data['is_active'] = $request->boolean('is_active');
+        $data['expires_at'] = filled($data['expires_at'] ?? null)
+            ? \Illuminate\Support\Carbon::parse($data['expires_at'])->endOfDay()
+            : null;
+
+        return $data;
     }
 }

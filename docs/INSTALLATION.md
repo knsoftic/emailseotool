@@ -1,6 +1,6 @@
 # Installation & Requirements
 
-## A. What Phase 1 needs (the web app)
+## A. What the web app needs (Phases 1–2)
 
 | Item | Version |
 |---|---|
@@ -35,10 +35,39 @@ No Node.js build is needed: Bootstrap 5 and Bootstrap Icons are served from `pub
 ### Server (aaPanel)
 1. aaPanel → Databases → **Add database** (note the name, username, password).
 2. aaPanel → Website → **Add site** with PHP 8.2+.
-3. Run the one-command deploy from `deploy/aapanel-deploy.sh` (wrapped in
-   `cat > /root/deploy-hunario.sh <<'HUNARIO_DEPLOY_EOF' && bash /root/deploy-hunario.sh … HUNARIO_DEPLOY_EOF`).
-   It asks for the database details and the admin login.
+3. Run the deploy script as root:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/knsoftic/emailseotool/main/deploy/aapanel-deploy.sh -o /root/deploy-hunario.sh && bash /root/deploy-hunario.sh
+   ```
+   It asks for the database details and the admin login, and sets `MAIL_SERVER_HOSTNAME`
+   (mail.<domain>) and `MAIL_SERVER_IP` (detected) in `.env` when they are missing.
 4. Updates later: `bash /root/deploy-hunario.sh` (press Enter to keep saved values).
+
+### Mail settings in `.env` (used by the admin panel)
+
+| Key | Meaning |
+|---|---|
+| `MAIL_SERVER_HOSTNAME` | Host name of the mail server, e.g. `mail.hunario.com`. New domains point their MX here. |
+| `MAIL_SERVER_IP` | Public IPv4 of the server. Shown in the DNS guide (A record, SPF, PTR) and used by the DNS check. |
+| `MAIL_SERVER_CONNECTED` | `false` until Postfix + Dovecot are installed (Phase 4). Only controls the notices in the panel. |
+| `OPENSSL_CONFIG_PATH` | Windows/XAMPP only, if creating a domain fails with an OpenSSL error: `C:/xampp/php/extras/ssl/openssl.cnf`. |
+
+Run `php artisan config:clear` after changing `.env` on the server.
+
+### Adding a mail domain (Phase 2)
+1. Admin panel → **Domains → Add Domain** (e.g. `hunario.com`). A 2048-bit DKIM key is created.
+2. The domain page lists the exact records: **MX**, **A** for the mail host, **SPF**, **DKIM**, **DMARC**
+   and the **PTR** (reverse DNS, set at your VPS provider). Add them at your DNS provider.
+3. Click **Check DNS**. Each check shows what was found. SSL passes only once the mail server
+   answers on port 993 (Phase 4).
+4. DNS is also re-checked daily at 03:00 by `php artisan domains:check-dns`, which needs this cron entry
+   (aaPanel → Cron, or `crontab -e` for the `www` user; use your site's PHP version in the path):
+   ```
+   * * * * * cd /www/wwwroot/hunario.com && /www/server/php/82/bin/php artisan schedule:run >> /dev/null 2>&1
+   ```
+5. **Email Accounts → Create Mailbox**: pick the user, name and domain. Leave the password empty to
+   generate one; it is shown once and stored only as a `{SHA512-CRYPT}` hash, the format Dovecot reads.
+   A user's mailbox quotas together cannot exceed the user's storage limit.
 
 ## B. What the mail server (Phase 4 onwards) will need
 

@@ -229,6 +229,22 @@ else
 fi
 chmod 640 .env
 
+# ---------- Mail server settings for the admin panel's DNS guide ----------
+# Only filled when missing, so values you change in .env are kept.
+if [ -z "$(env_get MAIL_SERVER_HOSTNAME)" ]; then
+  env_set MAIL_SERVER_HOSTNAME "mail.$DOMAIN"
+fi
+if [ -z "$(env_get MAIL_SERVER_IP)" ]; then
+  # Route lookup only: no network traffic. Private (NAT) addresses are skipped.
+  SERVER_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' | head -n1 || true)
+  case "$SERVER_IP" in
+    ""|10.*|127.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*)
+      echo "Could not detect the public server IP: set MAIL_SERVER_IP in $SITE/.env for the DNS guide." ;;
+    *)
+      env_set MAIL_SERVER_IP "$SERVER_IP" ;;
+  esac
+fi
+
 # ---------- Laravel: packages, tables, admin ----------
 say "Installing PHP packages"
 php_cli "$COMPOSER" install --no-dev --optimize-autoloader --no-interaction --no-progress </dev/null
@@ -339,6 +355,7 @@ fi
 echo "--------------------------------------------------"
 echo " User login  : http://$DOMAIN/login"
 echo " Admin login : http://$DOMAIN/admin/login"
+echo " Mail DNS    : Admin panel > Domains > Add domain shows the records to add"
 echo " SSL         : aaPanel > Website > $DOMAIN > SSL > Let's Encrypt, then Force HTTPS"
 echo " Database    : $DB_NAME  (user: $DB_USER)"
 if [ "$ADMIN_CREATED" = 1 ]; then

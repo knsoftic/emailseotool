@@ -19,7 +19,7 @@
                 <div class="col-md-6 col-lg-5">
                     <div class="input-group">
                         <span class="input-group-text"><i class="bi bi-search"></i></span>
-                        <input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Search name or email">
+                        <input type="search" name="search" value="{{ $search }}" class="form-control" placeholder="Search name, username, email or phone">
                     </div>
                 </div>
                 <div class="col-sm-6 col-md-3 col-lg-2">
@@ -27,6 +27,7 @@
                         <option value="">All statuses</option>
                         <option value="active" @selected($status === 'active')>Active</option>
                         <option value="suspended" @selected($status === 'suspended')>Suspended</option>
+                        <option value="expired" @selected($status === 'expired')>Expired</option>
                     </select>
                 </div>
                 <div class="col-auto">
@@ -43,6 +44,8 @@
                 <thead>
                     <tr>
                         <th>User</th>
+                        <th>Mailboxes</th>
+                        <th>Storage given</th>
                         <th>Status</th>
                         <th>Created</th>
                         <th class="text-end">Actions</th>
@@ -55,28 +58,38 @@
                                 <div class="d-flex align-items-center gap-2">
                                     <x-avatar :name="$user->name" />
                                     <div class="lh-sm">
-                                        <div class="fw-semibold">{{ $user->name }}</div>
-                                        <div class="small text-body-secondary">{{ $user->email }}</div>
+                                        <a href="{{ route('admin.users.show', $user) }}" class="fw-semibold text-body text-decoration-none">{{ $user->name }}</a>
+                                        <div class="small text-body-secondary">{{ '@'.$user->username }} · {{ $user->email }}</div>
                                     </div>
                                 </div>
                             </td>
-                            <td><x-status-badge :active="$user->is_active" /></td>
+                            <td>{{ $user->email_accounts_count }}</td>
+                            <td class="text-nowrap small">
+                                {{ \App\Support\Format::megabytes((int) $user->email_accounts_sum_quota_mb) }}
+                                <span class="text-body-secondary">of {{ \App\Support\Format::megabytes($user->storage_limit_mb) }}</span>
+                            </td>
+                            <td><x-status-badge :status="$user->status()" /></td>
                             <td class="text-body-secondary text-nowrap">{{ $user->created_at->format('d M Y') }}</td>
                             <td class="text-end text-nowrap">
-                                <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-sm btn-outline-secondary">
-                                    <i class="bi bi-pencil"></i> Edit
+                                <a href="{{ route('admin.users.show', $user) }}" class="btn btn-sm btn-outline-secondary" title="View details">
+                                    <i class="bi bi-eye"></i><span class="visually-hidden">View {{ $user->name }}</span>
+                                </a>
+                                <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-sm btn-outline-secondary" title="Edit">
+                                    <i class="bi bi-pencil"></i><span class="visually-hidden">Edit {{ $user->name }}</span>
                                 </a>
                                 <form method="POST" action="{{ route('admin.users.destroy', $user) }}" class="d-inline"
-                                      data-confirm="Delete {{ $user->name }}? This cannot be undone.">
+                                      data-confirm="Delete {{ $user->name }}{{ $user->email_accounts_count ? ' and their '.$user->email_accounts_count.' mailbox(es)' : '' }}? This cannot be undone.">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Delete</button>
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
+                                        <i class="bi bi-trash"></i><span class="visually-hidden">Delete {{ $user->name }}</span>
+                                    </button>
                                 </form>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4">
+                            <td colspan="6">
                                 <div class="empty-state">
                                     <i class="bi bi-people"></i>
                                     {{ $search || $status ? 'No users match this filter.' : 'No users yet.' }}

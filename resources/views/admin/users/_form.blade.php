@@ -1,9 +1,21 @@
+<h2 class="h6 text-body-secondary text-uppercase small fw-semibold mb-3">Profile</h2>
 <div class="row g-3">
     <div class="col-md-6">
         <label for="name" class="form-label">Full name</label>
         <input id="name" type="text" name="name" value="{{ old('name', $user->name) }}"
                @class(['form-control', 'is-invalid' => $errors->has('name')]) required>
         @error('name') <div class="invalid-feedback">{{ $message }}</div> @enderror
+    </div>
+
+    <div class="col-md-6">
+        <label for="username" class="form-label">Username</label>
+        <input id="username" type="text" name="username" value="{{ old('username', $user->username) }}" placeholder="usman"
+               @class(['form-control', 'is-invalid' => $errors->has('username')]) required autocomplete="off">
+        @error('username')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @else
+            <div class="form-text">Lowercase. Suggested as the mailbox name (usman@yourdomain).</div>
+        @enderror
     </div>
 
     <div class="col-md-6">
@@ -14,20 +26,63 @@
     </div>
 
     <div class="col-md-6">
-        <label for="password" class="form-label">Password</label>
+        <label for="phone" class="form-label">Phone number <span class="text-body-secondary">(optional)</span></label>
+        <input id="phone" type="tel" name="phone" value="{{ old('phone', $user->phone) }}" placeholder="+92 300 1234567"
+               @class(['form-control', 'is-invalid' => $errors->has('phone')])>
+        @error('phone') <div class="invalid-feedback">{{ $message }}</div> @enderror
+    </div>
+
+    <div class="col-md-6">
+        <label for="password" class="form-label">Password <span class="text-body-secondary">(optional)</span></label>
         <input id="password" type="password" name="password" autocomplete="new-password"
-               @class(['form-control', 'is-invalid' => $errors->has('password')]) @required(! $user->exists)>
+               @class(['form-control', 'is-invalid' => $errors->has('password')])>
         @error('password')
             <div class="invalid-feedback">{{ $message }}</div>
         @else
-            <div class="form-text">{{ $user->exists ? 'Leave blank to keep the current password.' : 'At least 8 characters.' }}</div>
+            <div class="form-text">{{ $user->exists ? 'Leave blank to keep the current password.' : 'Leave blank to generate one. It is shown once after saving.' }}</div>
         @enderror
     </div>
 
     <div class="col-md-6">
         <label for="password_confirmation" class="form-label">Confirm password</label>
-        <input id="password_confirmation" type="password" name="password_confirmation" class="form-control"
-               autocomplete="new-password" @required(! $user->exists)>
+        <input id="password_confirmation" type="password" name="password_confirmation" class="form-control" autocomplete="new-password">
+    </div>
+</div>
+
+<h2 class="h6 text-body-secondary text-uppercase small fw-semibold mt-4 mb-3">Limits &amp; status</h2>
+<div class="row g-3">
+    <div class="col-md-4">
+        <label for="storage_limit_mb" class="form-label">Storage limit</label>
+        <div class="input-group has-validation">
+            <input id="storage_limit_mb" type="number" name="storage_limit_mb" min="10" step="1"
+                   value="{{ old('storage_limit_mb', $user->storage_limit_mb) }}"
+                   @class(['form-control', 'is-invalid' => $errors->has('storage_limit_mb')]) required>
+            <span class="input-group-text">MB</span>
+            @error('storage_limit_mb') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        </div>
+        <div class="form-text">Shared by all the user's mailboxes. 1024 MB = 1 GB.</div>
+    </div>
+
+    <div class="col-md-4">
+        <label for="daily_send_limit" class="form-label">Daily sending limit</label>
+        <div class="input-group has-validation">
+            <input id="daily_send_limit" type="number" name="daily_send_limit" min="0" step="1"
+                   value="{{ old('daily_send_limit', $user->daily_send_limit) }}"
+                   @class(['form-control', 'is-invalid' => $errors->has('daily_send_limit')]) required>
+            <span class="input-group-text">emails/day</span>
+            @error('daily_send_limit') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <label for="expires_at" class="form-label">Account expiry <span class="text-body-secondary">(optional)</span></label>
+        <input id="expires_at" type="date" name="expires_at" value="{{ old('expires_at', $user->expires_at?->format('Y-m-d')) }}"
+               @class(['form-control', 'is-invalid' => $errors->has('expires_at')])>
+        @error('expires_at')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @else
+            <div class="form-text">After this day the user cannot log in. Empty = never.</div>
+        @enderror
     </div>
 
     <div class="col-12">
@@ -35,7 +90,7 @@
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" role="switch" id="is_active" name="is_active" value="1"
                    @checked(old('is_active', $user->is_active))>
-            <label class="form-check-label" for="is_active">Active — the user can log in</label>
+            <label class="form-check-label" for="is_active">Active — the user can log in (off = suspended)</label>
         </div>
     </div>
 </div>
@@ -44,5 +99,5 @@
 
 <div class="d-flex gap-2">
     <button type="submit" class="btn btn-primary">{{ $user->exists ? 'Save changes' : 'Create user' }}</button>
-    <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary">Cancel</a>
+    <a href="{{ $user->exists ? route('admin.users.show', $user) : route('admin.users.index') }}" class="btn btn-outline-secondary">Cancel</a>
 </div>

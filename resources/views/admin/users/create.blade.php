@@ -6,11 +6,11 @@
     <div class="page-header">
         <div>
             <h1>Add User</h1>
-            <p>The user signs in at <a href="{{ route('login') }}">{{ route('login') }}</a> with this email and password.</p>
+            <p>The user signs in at <a href="{{ route('login') }}">{{ route('login') }}</a>. After saving you can create their mailboxes.</p>
         </div>
     </div>
 
-    <div class="card" style="max-width: 760px">
+    <div class="card" style="max-width: 860px">
         <div class="card-body p-4">
             <form method="POST" action="{{ route('admin.users.store') }}">
                 @csrf

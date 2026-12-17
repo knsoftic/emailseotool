@@ -424,3 +424,217 @@ body {
 .min-w-0 {
     min-width: 0;
 }
+
+.dns-table code {
+    font-size: .8rem;
+}
+
+.dns-value {
+    max-width: 520px;
+    display: inline-block;
+}
+
+/* ---------- Charts (server-rendered) ---------- */
+/* Colours: validated categorical slots 1-2 and the fixed status palette. */
+.viz {
+    --viz-s1: #257de0;
+    --viz-s2: #f47230;
+    --viz-grid: #e7e7e7;
+    --viz-base: #c2c2c2;
+    --viz-good: #0aac23;
+    --viz-warning: #fbb315;
+    --viz-serious: #f18a59;
+    --viz-critical: #dc3c3d;
+}
+
+[data-bs-theme=dark] .viz {
+    --viz-s1: #338ced;
+    --viz-s2: #e76624;
+    --viz-grid: #303030;
+    --viz-base: #474747;
+}
+
+.fill-s1 { background: var(--viz-s1); }
+.fill-s2 { background: var(--viz-s2); }
+.fill-good { background: var(--viz-good); }
+.fill-warning { background: var(--viz-warning); }
+.fill-serious { background: var(--viz-serious); }
+.fill-critical { background: var(--viz-critical); }
+.status-good { color: var(--viz-good); }
+.status-warning { color: var(--viz-warning); }
+.status-serious { color: var(--viz-serious); }
+.status-critical { color: var(--viz-critical); }
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+.viz-legend {
+    display: flex;
+    gap: 1rem;
+}
+
+.legend-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: .4rem;
+    border-radius: 2px;
+    vertical-align: -1px;
+}
+
+/* Grouped columns */
+.viz-plot {
+    position: relative;
+    height: 180px;
+    margin-left: 2.25rem;
+}
+
+.viz-grid span {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px solid var(--viz-grid);
+}
+
+.viz-grid span.baseline {
+    border-top-color: var(--viz-base);
+}
+
+.viz-grid em {
+    position: absolute;
+    right: calc(100% + .4rem);
+    top: -.55rem;
+    font-size: .7rem;
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+    color: var(--bs-secondary-color);
+}
+
+.viz-cols {
+    position: absolute;
+    inset: 0;
+    display: flex;
+}
+
+.viz-group {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    border-radius: 4px;
+    outline: none;
+}
+
+.viz-group:hover,
+.viz-group:focus-visible {
+    background: var(--bs-tertiary-bg);
+}
+
+.viz-group:focus-visible {
+    box-shadow: 0 0 0 2px var(--viz-s1);
+}
+
+.viz-col {
+    width: min(12px, 35%);
+    border-radius: 4px 4px 0 0;
+}
+
+.viz-col-empty {
+    height: 0;
+}
+
+.viz-xaxis {
+    display: flex;
+    margin-left: 2.25rem;
+    margin-top: .35rem;
+    font-size: .7rem;
+}
+
+.viz-xaxis span {
+    flex: 1;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Horizontal bar list */
+.bar-row {
+    display: grid;
+    grid-template-columns: minmax(6rem, 34%) 1fr 3.5rem;
+    align-items: center;
+    gap: .75rem;
+    padding: .4rem .25rem;
+    border-radius: .375rem;
+    outline: none;
+}
+
+.bar-row:hover,
+.bar-row:focus-visible {
+    background: var(--bs-tertiary-bg);
+}
+
+.bar-row:focus-visible {
+    box-shadow: 0 0 0 2px var(--viz-s1);
+}
+
+.bar-label {
+    font-size: .875rem;
+}
+
+.bar-label i {
+    margin-right: .35rem;
+}
+
+.bar-track {
+    height: 10px;
+    display: block;
+}
+
+.bar-fill {
+    display: block;
+    height: 100%;
+    min-width: 4px;
+    border-radius: 0 4px 4px 0;
+}
+
+.bar-value {
+    text-align: right;
+    font-size: .875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Tooltip shared by all charts */
+.viz-tooltip {
+    position: fixed;
+    z-index: 1090;
+    min-width: 140px;
+    padding: .5rem .65rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    background: var(--card-bg);
+    color: var(--bs-body-color);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .15);
+    font-size: .8rem;
+    pointer-events: none;
+}
+
+.viz-tooltip .tip-title {
+    margin-bottom: .25rem;
+    color: var(--bs-secondary-color);
+}
+
+.viz-tooltip .tip-row {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+
+.viz-tooltip .tip-key {
+    width: 12px;
+    height: 2px;
+    border-radius: 1px;
+}
+
+.viz-tooltip strong {
+    font-variant-numeric: tabular-nums;
+}

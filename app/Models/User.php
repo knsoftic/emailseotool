@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -21,9 +22,16 @@ class User extends Authenticatable
      */
     protected $fillable = [
         'name',
+        'username',
         'email',
+        'phone',
         'password',
         'is_active',
+        'storage_limit_mb',
+        'daily_send_limit',
+        'expires_at',
+        'last_login_at',
+        'last_login_ip',
     ];
 
     /**
@@ -43,6 +51,47 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'storage_limit_mb' => 'integer',
+            'daily_send_limit' => 'integer',
+            'expires_at' => 'datetime',
+            'last_login_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return HasMany<EmailAccount, $this>
+     */
+    public function emailAccounts(): HasMany
+    {
+        return $this->hasMany(EmailAccount::class);
+    }
+
+    public function isExpired(): bool
+    {
+        return $this->expires_at !== null && $this->expires_at->isPast();
+    }
+
+    /** Active and not expired. */
+    public function canLogIn(): bool
+    {
+        return $this->is_active && ! $this->isExpired();
+    }
+
+    /** "active", "suspended" or "expired" (for badges and filters). */
+    public function status(): string
+    {
+        return match (true) {
+            ! $this->is_active => 'suspended',
+            $this->isExpired() => 'expired',
+            default => 'active',
+        };
+    }
+
+    /** Quota (MB) already given to this user's mailboxes. */
+    public function allocatedQuotaMb(?int $exceptAccountId = null): int
+    {
+        return (int) $this->emailAccounts()
+            ->when($exceptAccountId, fn ($query) => $query->whereKeyNot($exceptAccountId))
+            ->sum('quota_mb');
     }
 }

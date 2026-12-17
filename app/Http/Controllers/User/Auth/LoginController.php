@@ -25,17 +25,22 @@ class LoginController extends Controller
 
         $loggedIn = Auth::guard('web')->attemptWhen(
             $credentials,
-            fn (User $user) => $user->is_active,
+            fn (User $user) => $user->canLogIn(),
             $request->boolean('remember'),
         );
 
         if (! $loggedIn) {
             return back()
-                ->withErrors(['email' => 'Invalid email or password, or the account is inactive.'])
+                ->withErrors(['email' => 'Invalid email or password, or the account is suspended or expired.'])
                 ->onlyInput('email');
         }
 
         $request->session()->regenerate();
+
+        Auth::guard('web')->user()->forceFill([
+            'last_login_at' => now(),
+            'last_login_ip' => $request->ip(),
+        ])->save();
 
         return redirect()->intended(route('dashboard'));
     }

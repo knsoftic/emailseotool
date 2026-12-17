@@ -1,6 +1,9 @@
 # DEO Tools — Email Hosting, Management & Marketing Platform (Laravel 12)
 
-Built phase by phase. **Phase 1 (foundation) is done**: two separate panels, authentication, user management and the Bootstrap 5 UI with light/dark theme.
+Built phase by phase.
+
+- **Phase 1 (done):** two separate panels, authentication, Bootstrap 5 UI with light/dark theme.
+- **Phase 2 (done):** admin dashboard with real statistics and charts, full user management, domains with DNS checks and DKIM keys, email accounts (mailboxes) with quotas.
 
 - Architecture, database plan and phases: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Local setup, aaPanel deploy and mail-server requirements: [docs/INSTALLATION.md](docs/INSTALLATION.md)
@@ -16,7 +19,11 @@ Built phase by phase. **Phase 1 (foundation) is done**: two separate panels, aut
 - Each panel has its own login session: an admin account cannot open the user panel and a user cannot open `/admin`.
 - Login: "remember me", 5 attempts per minute per email + IP.
 - Suspended accounts cannot log in; if suspended while logged in, they are logged out on the next request.
-- Admin: dashboard with real counts, user list with search and status filter, add / edit / delete users, suspend / activate.
+- Admin dashboard: users (total / active / suspended / expired), mailboxes, emails sent / received (total and today), failed emails, bounce rate, storage used and free disk, email traffic chart (14 days), delivery statistics, new users per month, mailboxes per domain.
+- Users: username, phone, storage limit, daily sending limit, account expiry; details page with storage and sending usage; suspend / activate; reset password (generated, shown once); search and status filter (active / suspended / expired). Expired accounts cannot log in.
+- Domains: add a domain (a 2048-bit DKIM key is created, private key encrypted), DNS guide with the exact MX / A / SPF / DKIM / DMARC / PTR records, live DNS + SSL check (`php artisan domains:check-dns`, also daily), verified status.
+- Email accounts: create mailboxes for a user on an active domain, generated password shown once and stored as a Dovecot `{SHA512-CRYPT}` hash, quota (all of a user's quotas fit inside their storage limit), IMAP / SMTP access switches, enable / disable, reset password, delete.
+- Mail sending and receiving start with the mail server in Phase 4: Postfix and Dovecot will read the `domains` and `email_accounts` tables directly.
 - Both panels: change own password, light / dark theme, works on mobile.
 
 ## Setup (XAMPP MySQL)

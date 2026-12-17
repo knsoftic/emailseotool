@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Admin\Auth\LoginController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DomainController;
+use App\Http\Controllers\Admin\EmailAccountController;
 use App\Http\Controllers\Admin\PasswordController;
 use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
@@ -23,5 +25,17 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
     Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
 
-    Route::resource('users', UserController::class)->except('show');
+    // Users
+    Route::patch('users/{user}/status', [UserController::class, 'toggleStatus'])->name('users.status');
+    Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+    Route::resource('users', UserController::class);
+
+    // Domains
+    Route::post('domains/{domain}/check', [DomainController::class, 'check'])->name('domains.check');
+    Route::resource('domains', DomainController::class);
+
+    // Email accounts (mailboxes)
+    Route::patch('email-accounts/{email_account}/toggle', [EmailAccountController::class, 'toggle'])->name('email-accounts.toggle');
+    Route::post('email-accounts/{email_account}/reset-password', [EmailAccountController::class, 'resetPassword'])->name('email-accounts.reset-password');
+    Route::resource('email-accounts', EmailAccountController::class)->except('show');
 });

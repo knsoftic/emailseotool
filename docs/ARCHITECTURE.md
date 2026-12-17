@@ -92,9 +92,9 @@ Laravel's own tables (`sessions`, `cache`, `jobs`, `failed_jobs`, `password_rese
 | # | Table | Key columns | Relations | Phase |
 |---|---|---|---|---|
 | 1 | `admins` | name, email (unique), password, role, is_active, last_login_at, last_login_ip | — | **1 (done)** |
-| 2 | `users` | name, email (unique), password, is_active → later: username (unique), phone, status (active/suspended), storage_limit_mb, daily_send_limit, expires_at, last_login_at | belongs to `subscriptions` | **1 (done)**, extended in 2 |
-| 3 | `domains` | name (unique), is_active, mx_ok, spf_ok, dkim_ok, dmarc_ok, ssl_ok, dkim_selector, dkim_public_key, dkim_private_key (encrypted), verified_at, last_checked_at | has many `email_accounts` | 2 |
-| 4 | `email_accounts` | local_part, email (unique), password_hash (SHA512-CRYPT), quota_mb, used_bytes, is_active, imap_enabled, smtp_enabled, last_synced_at | user (cascade), domain (restrict) | 2 |
+| 2 | `users` | name, username (unique), email (unique), phone, password, is_active (off = suspended), storage_limit_mb, daily_send_limit, expires_at (expired = cannot log in), last_login_at, last_login_ip | has many `email_accounts`; later belongs to `subscriptions` | **1 + 2 (done)** |
+| 3 | `domains` | name (unique), mail_host, is_active, mx_ok, spf_ok, dkim_ok, dmarc_ok, ssl_ok, dns_report (json), dkim_selector, dkim_public_key, dkim_private_key (encrypted), verified_at, last_checked_at | has many `email_accounts` | **2 (done)** |
+| 4 | `email_accounts` | local_part, email (unique), password_hash (`{SHA512-CRYPT}`), quota_mb, used_bytes, is_active, imap_enabled, smtp_enabled, last_synced_at; unique (domain_id, local_part) | user (cascade), domain (restrict) | **2 (done)** |
 | 5 | `email_messages` | imap_uid, message_id, in_reply_to, thread_key, from_name, from_email, to/cc (json), subject, snippet, sent_at, is_read, is_starred, has_attachments, size_bytes; FULLTEXT(subject, snippet, from_name, from_email) | email_account (cascade), folder (cascade) | 5 |
 | 6 | `email_folders` | name, imap_path, type (inbox/sent/drafts/spam/trash/starred/archive/custom), uidvalidity, last_uid, unread_count, total_count | email_account (cascade) | 5 |
 | 7 | `email_attachments` | filename, mime_type, size_bytes, imap_part (incoming) or storage_path (drafts/outgoing) | email_message (cascade) | 5 |
@@ -104,7 +104,7 @@ Laravel's own tables (`sessions`, `cache`, `jobs`, `failed_jobs`, `password_rese
 | 11 | `campaign_logs` | status (queued/sent/bounced/failed), opened_at, clicked_at, unsubscribed_at, error | campaign (cascade), contact (cascade) | 6 |
 | 12 | `subscriptions` (plans) | name, max_email_accounts, storage_mb, daily_send_limit, is_active | has many `users` | 7 |
 | 13 | `notifications` | Laravel standard: type, notifiable, data (json), read_at | morph to admin/user | 4–5 |
-| 14 | `email_logs` | direction (in/out), message_id, to_email, subject, status (queued/sent/failed/bounced), smtp_response | email_account (cascade) | 4 |
+| 14 | `email_logs` | direction (in/out), message_id, from_email, to_email, subject, status (queued/sent/failed/bounced/received), smtp_response | email_account (set null, so statistics survive a deleted mailbox) | **2 (table + dashboard)**, filled from 4 |
 | 15 | `user_settings` | theme, signature, timezone, notification choices | user (cascade, one-to-one) | 3 |
 | 16 | `audit_logs` | actor (admin/user), action, subject, ip, user_agent, meta (json) | morph to admin/user | 8 |
 
@@ -121,7 +121,10 @@ app/
   Http/Controllers/User/Auth/    user login / logout
   Http/Middleware/EnsureAccountIsActive.php   blocks deactivated admins and users
   Models/Admin.php, Models/User.php
-  Services/                      (Phase 4+) mail server provisioning, IMAP client, DNS checker
+  Services/Dns/                  DNS checker (MX, SPF, DKIM, DMARC, SSL, PTR)
+  Services/Dkim/                 DKIM key generator
+  Support/MailboxPassword.php    mailbox passwords in Dovecot SHA512-CRYPT format
+  Console/Commands/              domains:check-dns (scheduled daily)
 routes/
   web.php                        user panel
   admin.php                      admin panel, mounted at /admin
@@ -138,7 +141,7 @@ deploy/aapanel-deploy.sh         one-command deploy/update for aaPanel
 | Phase | Status |
 |---|---|
 | 1. Project setup: Laravel, MySQL, structure, separate admin/user auth, Bootstrap 5 UI, light/dark theme | **Done** |
-| 2. Admin panel: dashboard stats, full user fields, domains, email accounts | Pending |
+| 2. Admin panel: dashboard stats and charts, full user management, domains with DNS checks and DKIM, email accounts | **Done** |
 | 3. User panel: profile, email account access, storage info | Pending |
 | 4. Mail server: Postfix, Dovecot, Rspamd, DNS (SPF/DKIM/DMARC/PTR) | Pending (needs the server requirements in INSTALLATION.md) |
 | 5. Webmail: folders, compose, reply, forward, attachments, search | Pending |

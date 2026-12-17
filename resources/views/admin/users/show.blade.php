@@ -1,0 +1,154 @@
+@extends('layouts.admin')
+
+@section('title', $user->name)
+
+@section('content')
+    <div class="page-header">
+        <div class="d-flex align-items-center gap-3">
+            <x-avatar :name="$user->name" size="lg" />
+            <div>
+                <h1 class="d-flex flex-wrap align-items-center gap-2">{{ $user->name }} <x-status-badge :status="$user->status()" /></h1>
+                <p>{{ '@'.$user->username }} · {{ $user->email }}</p>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-primary"><i class="bi bi-pencil me-1"></i> Edit</a>
+            <form method="POST" action="{{ route('admin.users.status', $user) }}"
+                  data-confirm="{{ $user->is_active ? 'Suspend '.$user->name.'? They are logged out and cannot log in.' : 'Activate '.$user->name.'?' }}">
+                @csrf
+                @method('PATCH')
+                @if ($user->is_active)
+                    <button type="submit" class="btn btn-outline-warning"><i class="bi bi-pause-circle me-1"></i> Suspend</button>
+                @else
+                    <button type="submit" class="btn btn-outline-success"><i class="bi bi-play-circle me-1"></i> Activate</button>
+                @endif
+            </form>
+            <form method="POST" action="{{ route('admin.users.reset-password', $user) }}"
+                  data-confirm="Create a new login password for {{ $user->name }}? The old password stops working.">
+                @csrf
+                <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-key me-1"></i> Reset password</button>
+            </form>
+            <form method="POST" action="{{ route('admin.users.destroy', $user) }}"
+                  data-confirm="Delete {{ $user->name }}{{ $user->emailAccounts->count() ? ' and their '.$user->emailAccounts->count().' mailbox(es)' : '' }}? This cannot be undone.">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash me-1"></i> Delete</button>
+            </form>
+        </div>
+    </div>
+
+    @if ($user->isExpired())
+        <div class="alert alert-warning d-flex gap-2">
+            <i class="bi bi-clock-history"></i>
+            <div>This account expired on {{ $user->expires_at->format('d M Y') }}. The user cannot log in until you change the expiry date.</div>
+        </div>
+    @endif
+
+    @php($storagePercent = $user->storage_limit_mb > 0 ? (int) min(100, round($allocatedMb / $user->storage_limit_mb * 100)) : 0)
+    @php($sendPercent = $user->daily_send_limit > 0 ? (int) min(100, round($sentToday / $user->daily_send_limit * 100)) : 0)
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header">Details</div>
+                <div class="card-body">
+                    <dl class="row small mb-0">
+                        <dt class="col-5 fw-normal text-body-secondary">Phone</dt>
+                        <dd class="col-7">{{ $user->phone ?: '—' }}</dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Account expiry</dt>
+                        <dd class="col-7">{{ $user->expires_at?->format('d M Y') ?? 'Never' }}</dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Created</dt>
+                        <dd class="col-7">{{ $user->created_at->format('d M Y, H:i') }}</dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Last login</dt>
+                        <dd class="col-7 mb-0">
+                            @if ($user->last_login_at)
+                                {{ $user->last_login_at->diffForHumans() }}
+                                <div class="text-body-secondary">{{ $user->last_login_ip }}</div>
+                            @else
+                                Never
+                            @endif
+                        </dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100">
+                <div class="card-header">Storage</div>
+                <div class="card-body">
+                    <div class="d-flex justify-content-between small">
+                        <span>Given to mailboxes</span>
+                        <span class="fw-semibold">{{ \App\Support\Format::megabytes($allocatedMb) }} / {{ \App\Support\Format::megabytes($user->storage_limit_mb) }}</span>
+                    </div>
+                    <div class="progress mt-1 mb-3" style="height: 8px" role="progressbar" aria-label="Storage given to mailboxes" aria-valuenow="{{ $storagePercent }}" aria-valuemin="0" aria-valuemax="100">
+                        <div @class(['progress-bar', 'bg-danger' => $storagePercent >= 90, 'bg-warning' => $storagePercent >= 75 && $storagePercent < 90]) style="width: {{ $storagePercent }}%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between small">
+                        <span>Used by mail</span>
+                        <span class="fw-semibold">{{ \App\Support\Format::bytes($usedBytes) }}</span>
+                    </div>
+                    <p class="small text-body-secondary mt-3 mb-0">
+                        Free for new mailboxes: {{ \App\Support\Format::megabytes(max(0, $user->storage_limit_mb - $allocatedMb)) }}.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100">
+                <div class="card-header">Sending</div>
+                <div class="card-body">
+                    <div class="d-flex justify-content-between small">
+                        <span>Sent today</span>
+                        <span class="fw-semibold">{{ number_format($sentToday) }} / {{ number_format($user->daily_send_limit) }}</span>
+                    </div>
+                    <div class="progress mt-1 mb-3" style="height: 8px" role="progressbar" aria-label="Daily sending limit used" aria-valuenow="{{ $sendPercent }}" aria-valuemin="0" aria-valuemax="100">
+                        <div @class(['progress-bar', 'bg-danger' => $sendPercent >= 90, 'bg-warning' => $sendPercent >= 75 && $sendPercent < 90]) style="width: {{ $sendPercent }}%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between small"><span>Total sent</span><span class="fw-semibold">{{ number_format($sentTotal) }}</span></div>
+                    <div class="d-flex justify-content-between small mt-1"><span>Total received</span><span class="fw-semibold">{{ number_format($receivedTotal) }}</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Email accounts ({{ $user->emailAccounts->count() }})</span>
+            <a href="{{ route('admin.email-accounts.create', ['user' => $user->id]) }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i> Create mailbox</a>
+        </div>
+        @if ($user->emailAccounts->isEmpty())
+            <div class="empty-state">
+                <i class="bi bi-inbox"></i>
+                {{ $user->name }} has no mailbox yet.
+            </div>
+        @else
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th>Mailbox</th><th>Storage</th><th>Access</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+                    <tbody>
+                        @foreach ($user->emailAccounts as $account)
+                            <tr>
+                                <td class="fw-semibold">{{ $account->email }}</td>
+                                <td style="min-width: 150px">@include('admin.email-accounts._usage', ['account' => $account])</td>
+                                <td class="text-nowrap">
+                                    <x-check-badge :ok="$account->imap_enabled" label="IMAP" />
+                                    <x-check-badge :ok="$account->smtp_enabled" label="SMTP" />
+                                </td>
+                                <td>
+                                    @if ($account->is_active)
+                                        <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle">Enabled</span>
+                                    @else
+                                        <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border">Disabled</span>
+                                    @endif
+                                </td>
+                                <td class="text-end text-nowrap">@include('admin.email-accounts._actions', ['account' => $account, 'from' => 'user'])</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+@endsection
