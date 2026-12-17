@@ -12,7 +12,7 @@ use Illuminate\View\View;
 
 /**
  * Admin dashboard: platform statistics from the real tables. Mail figures come
- * from `email_logs`, which the mail integration fills (Phase 4/5).
+ * from `email_logs`, which `mail:import-log` fills from the Postfix log.
  */
 class DashboardController extends Controller
 {

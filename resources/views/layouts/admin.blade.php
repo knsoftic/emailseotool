@@ -32,6 +32,9 @@
                     <a href="{{ route('admin.domains.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.domains.*')])>
                         <i class="bi bi-globe2"></i> Domains
                     </a>
+                    <a href="{{ route('admin.mail-server.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.mail-server.*')])>
+                        <i class="bi bi-hdd-network"></i> Mail Server
+                    </a>
 
                     <div class="sidebar-label">Account</div>
                     <a href="{{ route('admin.password.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.password.*')])>

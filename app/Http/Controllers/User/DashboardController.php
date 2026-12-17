@@ -23,6 +23,10 @@ class DashboardController extends Controller
         return view('user.dashboard', [
             'user' => $user,
             'accounts' => $user->emailAccounts,
+            // Inbox counts come from the mail server (mail:sync-usage); null until synced.
+            'inboxSynced' => $user->emailAccounts->whereNotNull('inbox_messages')->isNotEmpty(),
+            'inboxTotal' => (int) $user->emailAccounts->sum('inbox_messages'),
+            'unreadTotal' => (int) $user->emailAccounts->sum('inbox_unread'),
             'sentTotal' => $usage->sent(),
             'sentToday' => $sentToday,
             'receivedTotal' => $usage->received(),

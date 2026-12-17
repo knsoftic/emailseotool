@@ -1,9 +1,8 @@
 <?php
 
 /*
-| Mail server settings used by the admin panel (domains, mailboxes, DNS guide).
-| Postfix and Dovecot are installed in Phase 4; they read the `domains` and
-| `email_accounts` tables directly.
+| Mail server settings. Postfix and Dovecot read the `domains` and `email_accounts`
+| tables directly (see deploy/mailserver-install.sh).
 */
 
 return [
@@ -16,7 +15,7 @@ return [
     // of the mail host and the PTR check).
     'ip' => env('MAIL_SERVER_IP'),
 
-    // Set to true once Postfix + Dovecot are installed (Phase 4).
+    // Set to true by the mail server install script once Postfix + Dovecot run.
     'connected' => (bool) env('MAIL_SERVER_CONNECTED', false),
 
     // Where Dovecot stores mailboxes. Used for the "free disk space" figure.
@@ -38,5 +37,40 @@ return [
     // Only needed on Windows/XAMPP when OpenSSL cannot find its config file
     // (DKIM key generation). Leave empty on Linux.
     'openssl_config' => env('OPENSSL_CONFIG_PATH'),
+
+    /*
+    | The live mail server. deploy/mailserver-install.sh writes these to .env.
+    */
+
+    // Copy of the Postfix log (written by rsyslog) that `mail:import-log` reads
+    // every minute to fill email_logs with the real delivery results.
+    'log_file' => env('MAIL_LOG_FILE'),
+
+    // Folder where `mail:sync-dkim` writes each domain's DKIM private key for Rspamd,
+    // which signs outgoing mail with it: <folder>/<domain>.<selector>.key
+    'dkim_key_path' => env('MAIL_DKIM_KEY_PATH'),
+
+    // Dovecot's doveadm HTTP API (localhost only): mailbox sizes, inbox counts,
+    // and removing the mail of a deleted mailbox.
+    'doveadm' => [
+        'url' => env('DOVEADM_API_URL'),
+        'key' => env('DOVEADM_API_KEY'),
+        'timeout' => (int) env('DOVEADM_API_TIMEOUT', 10),
+    ],
+
+    // Dovecot master user: lets the webmail (Phase 5) open a mailbox over IMAP
+    // without knowing the mailbox password.
+    'imap_master' => [
+        'user' => env('MAIL_IMAP_MASTER_USER'),
+        'password' => env('MAIL_IMAP_MASTER_PASSWORD'),
+    ],
+
+    // Ports the mail server answers on (shown to users, checked on the status page).
+    'ports' => [
+        'smtp' => 25,
+        'submission' => 587,
+        'submissions' => 465,
+        'imaps' => 993,
+    ],
 
 ];

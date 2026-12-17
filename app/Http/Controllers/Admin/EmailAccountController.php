@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Domain;
 use App\Models\EmailAccount;
 use App\Models\User;
+use App\Services\Mail\MailboxCleaner;
+use App\Services\Mail\MailServerException;
 use App\Support\MailboxPassword;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +19,7 @@ use Illuminate\View\View;
 /**
  * Admin panel: mailboxes (usman@hunario.com) for users.
  * Postfix and Dovecot read this table directly, so saving a row provisions the
- * mailbox on the mail server (once it is installed in Phase 4).
+ * mailbox on the mail server; deleting one first removes its stored mail.
  */
 class EmailAccountController extends Controller
 {
@@ -175,8 +177,16 @@ class EmailAccountController extends Controller
         return redirect()->route('admin.email-accounts.index')->with('success', "Mailbox {$emailAccount->email} updated.");
     }
 
-    public function destroy(Request $request, EmailAccount $emailAccount): RedirectResponse
+    public function destroy(Request $request, EmailAccount $emailAccount, MailboxCleaner $cleaner): RedirectResponse
     {
+        try {
+            $cleaner->empty([$emailAccount]);
+        } catch (MailServerException $e) {
+            report($e);
+
+            return $this->back($request, $emailAccount)->with('error', "Mailbox {$emailAccount->email} was not deleted: {$e->getMessage()}");
+        }
+
         $emailAccount->delete();
 
         return $this->back($request, $emailAccount)->with('success', "Mailbox {$emailAccount->email} deleted.");

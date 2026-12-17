@@ -46,6 +46,8 @@ class EmailAccount extends Model
         return [
             'quota_mb' => 'integer',
             'used_bytes' => 'integer',
+            'inbox_messages' => 'integer',
+            'inbox_unread' => 'integer',
             'is_active' => 'boolean',
             'imap_enabled' => 'boolean',
             'smtp_enabled' => 'boolean',

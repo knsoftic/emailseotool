@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\EmailLog;
 use App\Models\User;
+use App\Services\Mail\SendLimiter;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -35,13 +36,19 @@ class UserUsage
         return $this->logs($accountIds, $todayOnly)->where('direction', EmailLog::DIRECTION_IN)->count();
     }
 
-    /** Emails counted against the daily sending limit today (everything that left or was tried). */
+    /**
+     * Emails counted against the daily sending limit today. The limit itself is
+     * enforced with the counter Postfix's policy service keeps; the mail log is
+     * the fallback for mail it did not count (it can only be higher, never lower).
+     */
     public function sendingUsedToday(): int
     {
-        return $this->logs(null, true)
+        $logged = $this->logs(null, true)
             ->where('direction', EmailLog::DIRECTION_OUT)
             ->whereIn('status', [EmailLog::STATUS_QUEUED, EmailLog::STATUS_SENT, EmailLog::STATUS_BOUNCED])
             ->count();
+
+        return max($logged, app(SendLimiter::class)->usedToday($this->user));
     }
 
     public function allocatedMb(): int

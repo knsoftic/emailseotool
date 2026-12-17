@@ -29,8 +29,8 @@
         <div class="alert alert-warning d-flex gap-2">
             <i class="bi bi-hdd-network"></i>
             <div>
-                The mail server is not installed yet (Phase 4). Users, domains and mailboxes work now; sent / received
-                figures start counting once mail flows through the server.
+                The mail server is not connected yet. Users, domains and mailboxes work now; sent / received
+                figures start counting once mail flows through the server. See <a href="{{ route('admin.mail-server.index') }}">Mail Server</a>.
             </div>
         </div>
     @endunless

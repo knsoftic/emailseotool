@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\Auth\LoginController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DomainController;
 use App\Http\Controllers\Admin\EmailAccountController;
+use App\Http\Controllers\Admin\MailServerController;
 use App\Http\Controllers\Admin\PasswordController;
 use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +33,8 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
 
     // Domains
     Route::post('domains/{domain}/check', [DomainController::class, 'check'])->name('domains.check');
+
+    Route::get('mail-server', [MailServerController::class, 'index'])->name('mail-server.index');
     Route::resource('domains', DomainController::class);
 
     // Email accounts (mailboxes)

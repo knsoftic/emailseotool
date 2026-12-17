@@ -37,7 +37,7 @@
 
     <div class="row g-3 mb-3">
         @foreach ([
-            ['My email accounts', number_format($accounts->count()), $accounts->where('is_active', false)->count() ? $accounts->where('is_active', false)->count().' disabled' : ($accounts->isEmpty() ? 'None yet' : 'All active'), 'bi-envelope-at', 'primary', route('email-accounts.index')],
+            ['Unread emails', $inboxSynced ? number_format($unreadTotal) : '—', $inboxSynced ? number_format($inboxTotal).' in inbox · '.$accounts->count().' '.\Illuminate\Support\Str::plural('mailbox', $accounts->count()) : ($accounts->isEmpty() ? 'No mailbox yet' : 'Shown once the mail server is connected'), 'bi-envelope-at', 'primary', route('email-accounts.index')],
             ['Emails sent', number_format($sentTotal), 'Today: '.number_format($sentToday).' of '.number_format($user->daily_send_limit), 'bi-send', 'info', null],
             ['Emails received', number_format($receivedTotal), 'Today: '.number_format($receivedToday), 'bi-inbox', 'success', null],
             ['Storage used', Format::bytes($usedBytes), 'of '.Format::megabytes($allocatedMb).' in your mailboxes', 'bi-hdd', 'warning', route('storage')],
@@ -75,11 +75,12 @@
                 @else
                     <div class="table-responsive">
                         <table class="table align-middle">
-                            <thead><tr><th>Email address</th><th>Storage</th><th>Status</th><th class="text-end"></th></tr></thead>
+                            <thead><tr><th>Email address</th><th>Inbox</th><th>Storage</th><th>Status</th><th class="text-end"></th></tr></thead>
                             <tbody>
                                 @foreach ($accounts as $account)
                                     <tr>
                                         <td class="fw-semibold">{{ $account->email }}</td>
+                                        <td class="text-nowrap">@include('user.partials.inbox-count', ['account' => $account])</td>
                                         <td style="min-width: 150px">@include('partials.mailbox-usage', ['account' => $account])</td>
                                         <td>
                                             @if ($account->is_active)

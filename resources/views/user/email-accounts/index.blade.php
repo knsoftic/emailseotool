@@ -39,6 +39,8 @@
 
                             @include('partials.mailbox-usage', ['account' => $account])
 
+                            <div class="d-flex justify-content-between small mt-3"><span>Inbox</span><span>@include('user.partials.inbox-count', ['account' => $account])</span></div>
+
                             <div class="d-flex gap-1 mt-3">
                                 <x-check-badge :ok="$account->imap_enabled" label="IMAP" />
                                 <x-check-badge :ok="$account->smtp_enabled" label="SMTP" />

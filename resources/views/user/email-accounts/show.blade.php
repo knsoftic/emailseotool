@@ -41,7 +41,8 @@
                             ? 'Updated '.$account->last_synced_at->diffForHumans().'.'
                             : 'Updated once the mail server reports mailbox sizes.',
                     ])
-                    <div class="d-flex justify-content-between small mt-3"><span>Sent today</span><span class="fw-semibold">{{ number_format($sentToday) }}</span></div>
+                    <div class="d-flex justify-content-between small mt-3"><span>Inbox</span><span class="fw-semibold">@include('user.partials.inbox-count', ['account' => $account])</span></div>
+                    <div class="d-flex justify-content-between small mt-1"><span>Sent today</span><span class="fw-semibold">{{ number_format($sentToday) }}</span></div>
                     <div class="d-flex justify-content-between small mt-1"><span>Total sent</span><span class="fw-semibold">{{ number_format($sentTotal) }}</span></div>
                     <div class="d-flex justify-content-between small mt-1"><span>Total received</span><span class="fw-semibold">{{ number_format($receivedTotal) }}</span></div>
                 </div>

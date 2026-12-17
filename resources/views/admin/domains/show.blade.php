@@ -38,8 +38,8 @@
         <div class="alert alert-warning d-flex gap-2">
             <i class="bi bi-hdd-network"></i>
             <div>
-                The mail server (Postfix + Dovecot) is not installed yet: that is Phase 4. You can already add the DNS records;
-                the SSL check passes only after the mail server is running.
+                The mail server (Postfix + Dovecot) is not connected yet. You can already add the DNS records;
+                the SSL check passes once the mail server runs. See <a href="{{ route('admin.mail-server.index') }}">Mail Server</a>.
             </div>
         </div>
     @endunless

@@ -10,3 +10,9 @@ Artisan::command('inspire', function () {
 
 // Needs the cron entry from docs/INSTALLATION.md: * * * * * php artisan schedule:run
 Schedule::command('domains:check-dns')->dailyAt('03:00')->withoutOverlapping();
+
+// Live mail server (deploy/mailserver-install.sh). Each command does nothing until
+// its .env settings exist; they must run as the web user (www), not root.
+Schedule::command('mail:import-log')->everyMinute()->withoutOverlapping(10);
+Schedule::command('mail:sync-dkim')->everyMinute()->withoutOverlapping(10);
+Schedule::command('mail:sync-usage')->everyFiveMinutes()->withoutOverlapping(15);

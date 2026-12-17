@@ -49,7 +49,7 @@ No Node.js build is needed: Bootstrap 5 and Bootstrap Icons are served from `pub
 |---|---|
 | `MAIL_SERVER_HOSTNAME` | Host name of the mail server, e.g. `mail.hunario.com`. New domains point their MX here. |
 | `MAIL_SERVER_IP` | Public IPv4 of the server. Shown in the DNS guide (A record, SPF, PTR) and used by the DNS check. |
-| `MAIL_SERVER_CONNECTED` | `false` until Postfix + Dovecot are installed (Phase 4). Only controls the notices in the panel. |
+| `MAIL_SERVER_CONNECTED` | `false` until the mail server is installed (part B sets it to `true`). Until then deleting a mailbox does not touch the server and the panels show a notice. |
 | `OPENSSL_CONFIG_PATH` | Windows/XAMPP only, if creating a domain fails with an OpenSSL error: `C:/xampp/php/extras/ssl/openssl.cnf`. |
 
 Run `php artisan config:clear` after changing `.env` on the server.
@@ -60,35 +60,104 @@ Run `php artisan config:clear` after changing `.env` on the server.
    and the **PTR** (reverse DNS, set at your VPS provider). Add them at your DNS provider.
 3. Click **Check DNS**. Each check shows what was found. SSL passes only once the mail server
    answers on port 993 (Phase 4).
-4. DNS is also re-checked daily at 03:00 by `php artisan domains:check-dns`, which needs this cron entry
-   (aaPanel → Cron, or `crontab -e` for the `www` user; use your site's PHP version in the path):
-   ```
-   * * * * * cd /www/wwwroot/hunario.com && /www/server/php/82/bin/php artisan schedule:run >> /dev/null 2>&1
-   ```
+4. DNS is also re-checked daily at 03:00 by `php artisan domains:check-dns`, which needs the scheduler
+   cron for the `www` user (the mail server script in part B adds it; see B4).
 5. **Email Accounts → Create Mailbox**: pick the user, name and domain. Leave the password empty to
    generate one; it is shown once and stored only as a `{SHA512-CRYPT}` hash, the format Dovecot reads.
    A user's mailbox quotas together cannot exceed the user's storage limit.
 
-## B. What the mail server (Phase 4 onwards) will need
+## B. Mail server (Phase 4)
 
-Sending and receiving real email needs more than a web host. Please check these
-**before Phase 4**:
+Postfix (SMTP), Dovecot (IMAP) and Rspamd (spam filter, DKIM signing) run on the same
+VPS as the app and read its database directly. One script installs and configures them.
+
+### B1. Requirements (check these first)
 
 | # | Requirement | Why | How to check / get it |
 |---|---|---|---|
-| 1 | **VPS with root access** (Ubuntu 22.04/24.04 or Debian 12), 2 GB+ RAM | Postfix, Dovecot and Rspamd run on it | Shared hosting will not work |
-| 2 | **Port 25 open, in and out** | Port 25 in = receive mail; port 25 out = deliver to Gmail etc. | Many providers block it by default (AWS, Google Cloud, Azure, DigitalOcean, new Vultr/Hetzner accounts). Ask support to open it |
-| 3 | Ports **587, 465, 993** open | Authenticated sending and IMAP | aaPanel → Security, plus the provider's cloud firewall |
+| 1 | **VPS with root access**, Ubuntu 22.04/24.04/26.04 or Debian 12 (Dovecot 2.3 or 2.4), 2 GB+ RAM | Postfix, Dovecot and Rspamd run on it | Shared hosting will not work |
+| 2 | **Port 25 open, in and out** | Port 25 in = receive mail; port 25 out = deliver to Gmail etc. | Many providers block it by default. The script tests outbound 25 and warns. Ask support to open it |
+| 3 | Ports **25, 465, 587, 993** open in every firewall | Receiving, mail apps (sending and IMAP) | The script opens them in ufw/firewalld. **Hostinger:** also hPanel → VPS → Security → Firewall (allow the four TCP ports, or have no firewall rules) |
 | 4 | **Static IPv4, not blacklisted** | Blacklisted IPs land in spam | Check the IP on mxtoolbox.com/blacklists |
-| 5 | **PTR / reverse DNS** set to `mail.<domain>` | Gmail/Outlook reject mail from IPs without matching PTR | Set it in the VPS provider's panel (not in DNS) |
-| 6 | **DNS access** for every domain | MX, SPF, DKIM, DMARC, `mail.` A record | The app will show the exact records to add per domain |
-| 7 | **SSL certificate** for `mail.<domain>` | TLS for IMAP/SMTP | Let's Encrypt (installed in Phase 4) |
-| 8 | Do **not** install aaPanel's own "Mail Server" plugin on this server | It would fight with our Postfix/Dovecot config | — |
-| 9 | **Supervisor** + **cron** | Queue worker and scheduler | aaPanel App Store → Supervisor manager; aaPanel → Cron |
+| 5 | **PTR / reverse DNS** = `mail.<domain>` | Gmail/Outlook reject mail from IPs without a matching PTR | Set it at the VPS provider, not in DNS. **Hostinger:** hPanel → VPS → Settings → IP address → PTR record |
+| 6 | **A record** `mail.<domain>` → server IP | Mail host name, SSL certificate | At your DNS provider |
+| 7 | MySQL 5.7 / 8.0 or MariaDB. On MySQL 8.4 add `mysql_native_password=ON` under `[mysqld]` in `/etc/my.cnf` and restart MySQL | Postfix and Dovecot log in to MySQL with it | aaPanel → App Store → MySQL |
+| 8 | aaPanel's own "Mail Server" plugin must be **uninstalled before** running the script | It would fight with this setup, and uninstalling it later can remove Postfix and Dovecot. The script stops while it is installed | aaPanel → App Store → Installed → Mail Server → Uninstall |
 
-Packages Phase 4 will install: `postfix postfix-mysql dovecot-core dovecot-imapd
-dovecot-lmtpd dovecot-mysql rspamd redis-server certbot`.
+Packages the script installs: `postfix postfix-mysql dovecot-core dovecot-imapd dovecot-lmtpd
+dovecot-mysql dovecot-sieve rspamd certbot rsyslog logrotate cron`, all from the Ubuntu/Debian
+repositories. No Redis is needed. Free software only; no paid service.
 
 **If port 25 outbound stays blocked:** outgoing mail can go through an SMTP relay service
 (e.g. Amazon SES, Mailgun, Brevo). That is a paid third-party service and is optional.
 Receiving mail still needs port 25 inbound on the server.
+
+### B2. Install
+
+1. If aaPanel's Mail Server plugin is installed, uninstall it (B1, row 8). Then update the app
+   (it brings the install script and the Phase 4 tables):
+   ```bash
+   bash /root/deploy-hunario.sh
+   ```
+2. Run the mail server script as root:
+   ```bash
+   bash /www/wwwroot/hunario.com/deploy/mailserver-install.sh
+   ```
+   It asks for the **MySQL root password** (aaPanel → Databases → Root password) and an
+   optional email for certificate expiry warnings. Then it:
+   - checks that `mail.<domain>` points to this server, that no other program uses the mail ports,
+     and whether outbound port 25 is open;
+   - creates a read-only MySQL user `mailserver` (SELECT on `domains`, `email_accounts`, and only
+     `id, is_active, expires_at` of `users`) with a random password;
+   - gets a Let's Encrypt certificate for `mail.<domain>` (renewals reload Postfix and Dovecot);
+   - configures Postfix, Dovecot, Rspamd, the mail log for the app and the firewall;
+   - writes the `.env` keys below, adds the scheduler cron for the `www` user, and starts everything.
+
+   It ends with **MAIL SERVER OK**, or with the part that failed and its log lines.
+3. Admin panel → **Domains → your domain**: add the DKIM, SPF and DMARC records shown there
+   at your DNS provider, then **Check DNS**.
+4. Admin panel → **Mail Server**: every check should be green within a few minutes.
+5. Test: create a mailbox, add it to a mail app (Thunderbird, Outlook, phone) with the settings from
+   the user panel, send a mail to Gmail and reply to it.
+
+The script is safe to run again (e.g. after a server change): it rewrites only its own config files
+and keeps all mail. The original configs are kept as `*.before-hunario`.
+
+### B3. How it works
+
+| Part | Setting |
+|---|---|
+| Incoming | Port 25. Only active mailboxes of active domains whose user is active and not expired exist. Rspamd scores each mail: score 6+ goes to the **Spam** folder, 15+ is refused |
+| Mail apps | IMAP 993 (SSL), SMTP 587 (STARTTLS) or 465 (SSL); username = full email address. A mailbox may only send as its own address. The **IMAP access** / **SMTP access** switches are enforced |
+| Daily sending limit | Postfix asks the app about every mail (`php artisan mail:policy`). Each recipient counts; over the limit the mail is refused with a clear message. All of a user's mailboxes share the user's limit |
+| DKIM | Outgoing mail is signed with the domain's key from the admin panel (`mail:sync-dkim` copies the keys to `/var/lib/hunario-dkim` for Rspamd every minute) |
+| Statistics | Postfix logs to `/var/log/hunario-mail.log`; `mail:import-log` (every minute) turns it into the email log: sent, received, bounced, refused, with the real server answer |
+| Mailbox sizes | `mail:sync-usage` (every 5 minutes) reads size, inbox and unread counts from Dovecot's API (`127.0.0.1:8095`, key in `.env`) |
+| Deleting | Deleting a mailbox or user first deletes its mail on the server; if the server cannot be reached, nothing is deleted |
+| Mail storage | `/var/vmail/<domain>/<mailbox>/Maildir`, quota per mailbox |
+
+### B4. `.env` keys written by the script
+
+| Key | Meaning |
+|---|---|
+| `MAIL_SERVER_CONNECTED` | `true` once the script has finished |
+| `MAIL_LOG_FILE` | Postfix log the app reads |
+| `MAIL_DKIM_KEY_PATH` | Folder for the DKIM keys Rspamd signs with |
+| `DOVEADM_API_URL`, `DOVEADM_API_KEY` | Dovecot API (mailbox sizes, deleting mail) |
+| `MAIL_IMAP_MASTER_USER`, `MAIL_IMAP_MASTER_PASSWORD` | Dovecot master login for the webmail (Phase 5) |
+
+The scheduler must run as `www`. The script adds this cron for `www`; if you added a
+`schedule:run` cron in aaPanel → Cron earlier, delete it (aaPanel runs it as root):
+```
+* * * * * cd /www/wwwroot/hunario.com && /www/server/php/82/bin/php -d disable_functions= artisan schedule:run >> /dev/null 2>&1
+```
+
+### B5. Troubleshooting
+
+| Problem | Look at |
+|---|---|
+| A check is red on the Mail Server page | The check's text; `systemctl status postfix dovecot rspamd` |
+| Mail does not arrive / is not sent | `tail -f /var/log/hunario-mail.log`, `journalctl -u dovecot -n 50` |
+| Mail app login fails | `journalctl -u dovecot -n 50` (shows why: wrong password, IMAP/SMTP access off, user suspended) |
+| Gmail puts mail in spam | DNS check (SPF, DKIM, DMARC all green), PTR, blacklists |
+| Sent mail stays "queued" | Outbound port 25 is blocked: `mailq` shows the reason |

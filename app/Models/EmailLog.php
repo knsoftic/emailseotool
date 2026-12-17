@@ -29,6 +29,7 @@ class EmailLog extends Model
      */
     protected $fillable = [
         'email_account_id',
+        'queue_id',
         'direction',
         'message_id',
         'from_email',

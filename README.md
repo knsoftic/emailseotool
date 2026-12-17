@@ -5,6 +5,7 @@ Built phase by phase.
 - **Phase 1 (done):** two separate panels, authentication, Bootstrap 5 UI with light/dark theme.
 - **Phase 2 (done):** admin dashboard with real statistics and charts, full user management, domains with DNS checks and DKIM keys, email accounts (mailboxes) with quotas.
 - **Phase 3 (done):** user panel: dashboard, own mailboxes with mail-app settings, mailbox password change, storage and limits, profile, theme and timezone.
+- **Phase 4 (done):** mail server: Postfix (SMTP 25/587/465), Dovecot (IMAP 993), Rspamd (spam, DKIM signing), Let's Encrypt, daily sending limit enforced by Postfix, real delivery results in the email log, mailbox sizes and unread counts, Mail Server status page. Installed by `deploy/mailserver-install.sh`.
 
 - Architecture, database plan and phases: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Local setup, aaPanel deploy and mail-server requirements: [docs/INSTALLATION.md](docs/INSTALLATION.md)
@@ -24,7 +25,7 @@ Built phase by phase.
 - Users: username, phone, storage limit, daily sending limit, account expiry; details page with storage and sending usage; suspend / activate; reset password (generated, shown once); search and status filter (active / suspended / expired). Expired accounts cannot log in.
 - Domains: add a domain (a 2048-bit DKIM key is created, private key encrypted), DNS guide with the exact MX / A / SPF / DKIM / DMARC / PTR records, live DNS + SSL check (`php artisan domains:check-dns`, also daily), verified status.
 - Email accounts: create mailboxes for a user on an active domain, generated password shown once and stored as a Dovecot `{SHA512-CRYPT}` hash, quota (all of a user's quotas fit inside their storage limit), IMAP / SMTP access switches, enable / disable, reset password, delete.
-- Mail sending and receiving start with the mail server in Phase 4: Postfix and Dovecot will read the `domains` and `email_accounts` tables directly.
+- Mail server: Postfix and Dovecot read the `domains`, `email_accounts` and `users` tables directly, so a mailbox works the moment it is created and stops when it, its domain or its user is disabled or expired. The daily sending limit is enforced for every mail sent from a mail app; refused mail gets a clear message. Admin → **Mail Server** shows live health checks and every sent / received / bounced / refused email with the real server answer. User dashboard shows unread emails per mailbox.
 - User panel: dashboard (own mailboxes, emails sent / received, storage, daily sending use, previous login, warnings for a nearly full mailbox, the sending limit and account expiry); My Email Accounts with the IMAP / SMTP settings for mail apps and a mailbox password change (needs the login password); storage page with the quota of each mailbox; profile (name, login email, phone) and preferences (theme saved to the account, timezone for all dates). A user only ever sees their own mailboxes.
 - Both panels: change own password, light / dark theme, works on mobile.
 
