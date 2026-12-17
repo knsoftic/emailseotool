@@ -168,6 +168,7 @@ echo "postfix postfix/mailname string $MAIL_HOST" | debconf-set-selections
 apt-get update -qq
 # Only one mail server can run: installing Postfix removes sendmail / exim4.
 OTHER_MTA=$(dpkg-query -W -f='${Package} ${db:Status-Status}\n' sendmail-bin 'exim4-daemon-*' 2>/dev/null | awk '$2 == "installed" {print $1}' | tr '\n' ' ' || true)
+OTHER_MTA=${OTHER_MTA% }
 if [ -n "$OTHER_MTA" ]; then
   echo "Replacing $OTHER_MTA with Postfix."
   systemctl stop sendmail exim4 >/dev/null 2>&1 || true
@@ -541,7 +542,7 @@ doveadm_api_key = $DOVEADM_KEY
 service doveadm {
   inet_listener http {
     port = $DOVEADM_PORT
-    address = 127.0.0.1
+    listen = 127.0.0.1
     type = http
   }
 }
@@ -692,11 +693,23 @@ fi
 chown root:dovecot /etc/dovecot/dovecot.conf
 chmod 0640 /etc/dovecot/dovecot.conf
 
-if ! doveconf -n >/dev/null; then
+DOVECONF_OK=1
+DOVECONF_ERR=$(doveconf -n 2>&1 >/dev/null) || DOVECONF_OK=0
+if [ "$DOVECONF_OK" = 0 ] && [ "$DOVECOT_24" = 1 ] && grep -q "listen" <<<"$DOVECONF_ERR"; then
+  # This Dovecot build has no per-listener address: the API then listens on all addresses,
+  # still protected by its key; its port is not opened in the firewall.
+  sed -i '/^    listen = 127.0.0.1$/d' /etc/dovecot/dovecot.conf
+  warn "Dovecot API listens on port $DOVEADM_PORT of all addresses (key protected). Keep port $DOVEADM_PORT closed in the firewall."
+  DOVECONF_OK=1
+  DOVECONF_ERR=$(doveconf -n 2>&1 >/dev/null) || DOVECONF_OK=0
+fi
+if [ "$DOVECONF_OK" = 0 ]; then
+  printf '%s\n' "$DOVECONF_ERR" >&2
   cp /etc/dovecot/dovecot.conf /root/dovecot.conf.failed
   cp /etc/dovecot/dovecot.conf.before-hunario /etc/dovecot/dovecot.conf
   die "Dovecot does not accept the new config (message above). The old config is back; the failed one is in /root/dovecot.conf.failed."
 fi
+[ -z "$DOVECONF_ERR" ] || printf '%s\n' "$DOVECONF_ERR" >&2
 
 sievec /etc/dovecot/sieve/spam-to-folder.sieve
 chmod 0644 /etc/dovecot/sieve/spam-to-folder.sieve /etc/dovecot/sieve/spam-to-folder.svbin
