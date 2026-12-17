@@ -13,6 +13,12 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-primary"><i class="bi bi-pencil me-1"></i> Edit</a>
+            @if ($user->canLogIn())
+                <form method="POST" action="{{ route('admin.users.login-as', $user) }}">
+                    @csrf
+                    <button type="submit" class="btn btn-outline-primary"><i class="bi bi-box-arrow-in-right me-1"></i> Login as user</button>
+                </form>
+            @endif
             <form method="POST" action="{{ route('admin.users.status', $user) }}"
                   data-confirm="{{ $user->is_active ? 'Suspend '.$user->name.'? They are logged out and cannot log in.' : 'Activate '.$user->name.'?' }}">
                 @csrf

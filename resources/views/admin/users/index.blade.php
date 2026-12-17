@@ -77,6 +77,14 @@
                                 <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-sm btn-outline-secondary" title="Edit">
                                     <i class="bi bi-pencil"></i><span class="visually-hidden">Edit {{ $user->name }}</span>
                                 </a>
+                                @if ($user->canLogIn())
+                                    <form method="POST" action="{{ route('admin.users.login-as', $user) }}" class="d-inline">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-outline-primary" title="Login as user">
+                                            <i class="bi bi-box-arrow-in-right"></i><span class="visually-hidden">Login as {{ $user->name }}</span>
+                                        </button>
+                                    </form>
+                                @endif
                                 <form method="POST" action="{{ route('admin.users.destroy', $user) }}" class="d-inline"
                                       data-confirm="Delete {{ $user->name }}{{ $user->email_accounts_count ? ' and their '.$user->email_accounts_count.' mailbox(es)' : '' }}? This cannot be undone.">
                                     @csrf

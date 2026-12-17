@@ -5,6 +5,8 @@
     // Read by layouts/base: the saved theme and where the theme button saves it.
     $themePreference = $user->settings->theme;
     $themeSaveUrl = route('profile.theme');
+    // Set when an admin opened this account with "Login as user".
+    $impersonator = \App\Support\Impersonation::admin();
 @endphp
 
 @section('body-class', 'panel-user')
@@ -49,6 +51,15 @@
         </aside>
 
         <div class="app-main">
+            @if ($impersonator)
+                <div class="impersonation-bar" role="status">
+                    <div class="me-auto"><i class="bi bi-person-badge me-1"></i> Admin view: you are in <strong>{{ $user->name }}</strong>'s account ({{ $user->email }}).</div>
+                    <form method="POST" action="{{ route('impersonation.leave') }}">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-dark"><i class="bi bi-arrow-left me-1"></i> Back to admin</button>
+                    </form>
+                </div>
+            @endif
             <header class="app-topbar">
                 <button type="button" class="btn-icon d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Open menu">
                     <i class="bi bi-list"></i>

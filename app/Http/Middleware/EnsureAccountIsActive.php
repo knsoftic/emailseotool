@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Support\Impersonation;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +19,15 @@ class EnsureAccountIsActive
 {
     public function handle(Request $request, Closure $next, string $guard = 'web'): Response
     {
+        // "Login as user" ends when the admin behind it is logged out or deactivated.
+        if ($guard === 'web' && Impersonation::started() && ! Impersonation::active()) {
+            Impersonation::stop();
+            $request->session()->regenerate(true);
+            $request->session()->regenerateToken();
+
+            return redirect()->route('admin.login');
+        }
+
         $account = Auth::guard($guard)->user();
 
         $reason = match (true) {

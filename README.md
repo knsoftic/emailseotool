@@ -19,6 +19,7 @@ Built phase by phase.
 
 - **No public registration.** Only an admin creates users.
 - Each panel has its own login session: an admin account cannot open the user panel and a user cannot open `/admin`.
+- **Login as user:** an admin can open the user panel as any active user (Users list or details page → "Login as user"). A bar at the top shows it with a "Back to admin" button; the admin stays logged in to `/admin`, the user's last login and their own logged-in devices are not touched, and each use is written to the Laravel log. It ends when the admin goes back, logs out or is deactivated. Suspended or expired users cannot be opened.
 - Login: "remember me", 5 attempts per minute per email + IP.
 - Suspended accounts cannot log in; if suspended while logged in, they are logged out on the next request.
 - Admin dashboard: users (total / active / suspended / expired), mailboxes, emails sent / received (total and today), failed emails, bounce rate, storage used and free disk, email traffic chart (14 days), delivery statistics, new users per month, mailboxes per domain.
