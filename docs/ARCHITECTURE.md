@@ -121,7 +121,8 @@ Laravel's own tables (`sessions`, `cache`, `jobs`, `failed_jobs`, `password_rese
 | 16 | `audit_logs` | actor (admin/user), action, subject, ip, user_agent, meta (json) | morph to admin/user | 8 |
 | 17 | `mail_send_counters` | day, sent (recipients counted by the Postfix policy service); unique (user_id, day) | user (cascade) | **4 (done)** |
 
-Postfix and Dovecot only read, as the MySQL user `mailserver` (SELECT only): `domains` (name, is_active),
+Postfix and Dovecot log in with the app's database user (their config files are readable only by
+root and the mail services) and only read, with SELECT queries: `domains` (name, is_active),
 `email_accounts` (email, password_hash, quota_mb, is_active, imap_enabled, smtp_enabled) and
 `users` (id, is_active, expires_at). Mail folders on disk: `/var/vmail/<domain>/<local_part>/Maildir`.
 

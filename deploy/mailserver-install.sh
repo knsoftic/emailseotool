@@ -34,10 +34,6 @@ die()  { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 exec 3</dev/tty
 [ "$(id -u)" -eq 0 ] || die "Run this as root."
 
-TMP_FILES=()
-cleanup() { rm -f "${TMP_FILES[@]}" 2>/dev/null || true; }
-trap cleanup EXIT
-
 # ---------- System ----------
 . /etc/os-release
 case "$ID:$VERSION_ID" in
@@ -130,21 +126,37 @@ else
   warn "Outbound port 25 is BLOCKED by your VPS provider: receiving will work, but sending to Gmail etc. will not until they open it."
 fi
 
-# ---------- MySQL root (only to create a read-only user for Postfix and Dovecot) ----------
-say "MySQL root password (aaPanel > Databases > Root password)"
-MYSQL_ROOT_PASS=""
-MYSQL_OK=0
-for try in 1 2 3; do
-  ask_secret MYSQL_ROOT_PASS "MySQL root password"
-  if ERR=$(RP="$MYSQL_ROOT_PASS" php_cli -r '
-try { new PDO("mysql:host=127.0.0.1;port=3306", "root", getenv("RP")); }
-catch (Throwable $e) { echo $e->getMessage(); exit(1); }' 2>&1); then
-    MYSQL_OK=1
-    break
-  fi
-  echo "Could not log in: $ERR"
-done
-[ "$MYSQL_OK" = 1 ] || die "Could not log in to MySQL as root."
+# ---------- MySQL login for Postfix and Dovecot ----------
+# They use the app's own database user from .env, so no MySQL root password is needed.
+# The config files that hold it can only be read by root and the mail services.
+MAILDB_USER=$(env_get DB_USERNAME)
+MAILDB_PASS=$(env_get DB_PASSWORD)
+MAILDB_PORT=$(env_get DB_PORT)
+[ -n "$MAILDB_PORT" ] || MAILDB_PORT=3306
+[ -n "$MAILDB_USER" ] && [ -n "$MAILDB_PASS" ] || die "DB_USERNAME or DB_PASSWORD is empty in $SITE/.env."
+case "$MAILDB_USER$MAILDB_PASS$DB_NAME$MAILDB_PORT" in
+  *[^A-Za-z0-9._@+=-]*) die "The database name, user or password in .env has characters the mail config cannot hold safely (allowed: letters, digits and . _ @ + = -). Set a password of letters and digits in aaPanel > Databases, run bash /root/deploy-hunario.sh (it asks for it), then run this script again." ;;
+esac
+
+CHECK=$(U="$MAILDB_USER" P="$MAILDB_PASS" DB="$DB_NAME" PORT="$MAILDB_PORT" php_cli -r '
+try {
+  $db = new PDO("mysql:host=127.0.0.1;port=" . getenv("PORT") . ";dbname=" . getenv("DB"), getenv("U"), getenv("P"), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+  $count = $db->query("SELECT COUNT(*) FROM email_accounts a JOIN domains d ON d.id = a.domain_id JOIN users u ON u.id = a.user_id WHERE a.is_active = 1 AND u.is_active = 1 AND (u.expires_at IS NULL OR u.expires_at > UTC_TIMESTAMP())")->fetchColumn();
+  $auth = "unknown";
+  try {
+    $create = (string) $db->query("SHOW CREATE USER CURRENT_USER()")->fetchColumn();
+    $auth = preg_match("/IDENTIFIED WITH .?([a-z_]+)/", $create, $m) ? $m[1] : "mysql_native_password";
+  } catch (Throwable $e) {
+  }
+  echo "OK ", $count, " ", $auth, " ", $db->query("SELECT VERSION()")->fetchColumn();
+} catch (Throwable $e) {
+  echo "ERROR ", $e->getMessage();
+}')
+case "$CHECK" in
+  OK*) read -r _ MAILBOXES MYSQL_AUTH MYSQL_VERSION <<<"$CHECK"
+       echo "MySQL $MYSQL_VERSION: Postfix and Dovecot will log in as $MAILDB_USER ($MYSQL_AUTH), $MAILBOXES active mailboxes." ;;
+  *) die "Postfix and Dovecot must reach MySQL at 127.0.0.1:$MAILDB_PORT as $MAILDB_USER, but that fails: ${CHECK#ERROR }" ;;
+esac
 
 ask LE_EMAIL "Email for SSL certificate expiry warnings (Enter = none)" ""
 
@@ -186,52 +198,6 @@ id vmail >/dev/null 2>&1 || useradd --system -g vmail -d "$VMAIL_DIR" -s /usr/sb
 install -d -o vmail -g vmail -m 0770 "$VMAIL_DIR"
 VMAIL_UID=$(id -u vmail)
 VMAIL_GID=$(id -g vmail)
-
-# ---------- Read-only MySQL user for Postfix and Dovecot ----------
-say "Creating the MySQL user 'mailserver' (read-only, only the mail tables)"
-MAILDB_PASS=$(random_hex 24)
-SETUP_PHP=$(mktemp /root/hunario-mysql-XXXXXX.php)
-TMP_FILES+=("$SETUP_PHP")
-chmod 600 "$SETUP_PHP"
-cat > "$SETUP_PHP" <<'PHPX'
-<?php
-$db = new PDO('mysql:host=127.0.0.1;port=3306', 'root', getenv('RP'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-$version = (string) $db->query('SELECT VERSION()')->fetchColumn();
-$maria = stripos($version, 'mariadb') !== false;
-$native = ! $maria && (int) $db->query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.PLUGINS WHERE PLUGIN_NAME = 'mysql_native_password' AND PLUGIN_STATUS = 'ACTIVE'")->fetchColumn() > 0;
-if (! $maria && ! $native) {
-    // MySQL 8.4+: Postfix and Dovecot cannot log in over TCP with caching_sha2_password.
-    fwrite(STDERR, "MySQL {$version} has mysql_native_password turned off, which Postfix and Dovecot need.\n"
-        . "Add the line  mysql_native_password=ON  under [mysqld] in /etc/my.cnf, restart MySQL (aaPanel > App Store > MySQL), then run this script again.\n");
-    exit(3);
-}
-$pass = $db->quote(getenv('MP'));
-$name = '`' . str_replace('`', '``', getenv('DB')) . '`';
-foreach (['localhost', '127.0.0.1'] as $host) {
-    $user = "'mailserver'@'{$host}'";
-    $auth = $native ? "IDENTIFIED WITH mysql_native_password BY {$pass}" : "IDENTIFIED BY {$pass}";
-    $db->exec("CREATE USER IF NOT EXISTS {$user} {$auth}");
-    $db->exec("ALTER USER {$user} {$auth}");
-    $db->exec("GRANT SELECT ON {$name}.`domains` TO {$user}");
-    $db->exec("GRANT SELECT ON {$name}.`email_accounts` TO {$user}");
-    $db->exec("GRANT SELECT (`id`, `is_active`, `expires_at`) ON {$name}.`users` TO {$user}");
-}
-$db->exec('FLUSH PRIVILEGES');
-echo $version;
-PHPX
-MYSQL_VERSION=$(RP="$MYSQL_ROOT_PASS" MP="$MAILDB_PASS" DB="$DB_NAME" php_cli "$SETUP_PHP") \
-  || die "Could not create the MySQL user 'mailserver' (see the message above)."
-echo "MySQL $MYSQL_VERSION"
-
-CHECK=$(MP="$MAILDB_PASS" DB="$DB_NAME" php_cli -r '
-try {
-  $db = new PDO("mysql:host=127.0.0.1;port=3306;dbname=" . getenv("DB"), "mailserver", getenv("MP"));
-  echo $db->query("SELECT COUNT(*) FROM email_accounts a JOIN domains d ON d.id = a.domain_id JOIN users u ON u.id = a.user_id WHERE a.is_active = 1 AND u.is_active = 1 AND (u.expires_at IS NULL OR u.expires_at > UTC_TIMESTAMP())")->fetchColumn();
-} catch (Throwable $e) { echo "ERROR ", $e->getMessage(); }')
-case "$CHECK" in
-  ERROR*) die "The mailserver MySQL user cannot read the mail tables: $CHECK" ;;
-  *) echo "The mailserver user sees $CHECK active mailboxes." ;;
-esac
 
 # ---------- SSL certificate for the mail host ----------
 say "SSL certificate for $MAIL_HOST (Let's Encrypt)"
@@ -360,8 +326,8 @@ install -d -m 0750 -o root -g postfix /etc/postfix/mysql
 map() {
   cat > "/etc/postfix/mysql/$1.cf" <<MAP
 # Written by mailserver-install.sh
-hosts = 127.0.0.1
-user = mailserver
+hosts = inet:127.0.0.1:$MAILDB_PORT
+user = $MAILDB_USER
 password = $MAILDB_PASS
 dbname = $DB_NAME
 query = $2
@@ -406,6 +372,11 @@ MCF
 
 newaliases
 postfix check || die "Postfix reports a configuration problem (see above)."
+# Real test of Postfix's own MySQL login (it may differ from PHP's).
+LOOKUP=$(postmap -q "$DOMAIN" "mysql:/etc/postfix/mysql/domains.cf" 2>&1 || true)
+case "$LOOKUP" in
+  *warning:*|*fatal:*|*error*) die "Postfix cannot read the app database as $MAILDB_USER: $LOOKUP" ;;
+esac
 DUPLICATE=$(postconf -M 2>/dev/null | awk '{print $1 "/" $2}' | sort | uniq -d)
 [ -z "$DUPLICATE" ] || die "/etc/postfix/master.cf defines these services twice: $DUPLICATE. Remove the older lines (outside the hunario-mail block) and run again."
 
@@ -479,8 +450,8 @@ auth_master_user_separator = *
 
 sql_driver = mysql
 mysql 127.0.0.1 {
-  port = 3306
-  user = mailserver
+  port = $MAILDB_PORT
+  user = $MAILDB_USER
   password = $MAILDB_PASS
   dbname = $DB_NAME
 }
@@ -708,7 +679,7 @@ DOV
   cat > /etc/dovecot/hunario-sql.conf.ext <<SQL
 # Written by mailserver-install.sh
 driver = mysql
-connect = host=127.0.0.1 port=3306 dbname=$DB_NAME user=mailserver password=$MAILDB_PASS
+connect = host=127.0.0.1 port=$MAILDB_PORT dbname=$DB_NAME user=$MAILDB_USER password=$MAILDB_PASS
 default_pass_scheme = SHA512-CRYPT
 password_query = SELECT a.email AS user, a.password_hash AS password $ACCOUNT_JOIN WHERE a.email = '%u' AND $ACTIVE_LOGIN AND ('%s' <> 'imap' OR a.imap_enabled = 1 OR '%r' = '127.0.0.1') AND ('%s' <> 'smtp' OR a.smtp_enabled = 1)
 user_query = SELECT CONCAT('$VMAIL_DIR/', d.name, '/', a.local_part) AS home, $VMAIL_UID AS uid, $VMAIL_GID AS gid, CONCAT('*:storage=', a.quota_mb, 'M') AS quota_rule FROM email_accounts a JOIN domains d ON d.id = a.domain_id WHERE a.email = '%u'
@@ -857,6 +828,13 @@ API_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
   "http://127.0.0.1:$DOVEADM_PORT/doveadm/v1" || true)
 [ "$API_CODE" = "200" ] || FAILED="$FAILED doveadm-api(HTTP $API_CODE)"
 [ "$(listening 11332)" -gt 0 ] || FAILED="$FAILED rspamd"
+# Dovecot's MySQL login: an unknown address must be "unknown" (67), not a database error.
+USER_RC=0
+doveadm user "login-check@$DOMAIN" >/dev/null 2>&1 || USER_RC=$?
+case "$USER_RC" in
+  0|67) ;;
+  *) FAILED="$FAILED dovecot-mysql($(doveadm user "login-check@$DOMAIN" 2>&1 | tail -1 || true))" ;;
+esac
 
 if [ -n "$FAILED" ]; then
   journalctl -u postfix -u dovecot -u rspamd -n 40 --no-pager || true

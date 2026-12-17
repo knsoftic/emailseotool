@@ -81,7 +81,7 @@ VPS as the app and read its database directly. One script installs and configure
 | 4 | **Static IPv4, not blacklisted** | Blacklisted IPs land in spam | Check the IP on mxtoolbox.com/blacklists |
 | 5 | **PTR / reverse DNS** = `mail.<domain>` | Gmail/Outlook reject mail from IPs without a matching PTR | Set it at the VPS provider, not in DNS. **Hostinger:** hPanel → VPS → Settings → IP address → PTR record |
 | 6 | **A record** `mail.<domain>` → server IP | Mail host name, SSL certificate | At your DNS provider |
-| 7 | MySQL 5.7 / 8.0 or MariaDB. On MySQL 8.4 add `mysql_native_password=ON` under `[mysqld]` in `/etc/my.cnf` and restart MySQL | Postfix and Dovecot log in to MySQL with it | aaPanel → App Store → MySQL |
+| 7 | MySQL 5.7 / 8.x or MariaDB; the app's database user must be able to log in over `127.0.0.1` (the deploy script tries that first) | Postfix and Dovecot log in to MySQL with it | aaPanel → Databases |
 | 8 | aaPanel's own "Mail Server" plugin must be **uninstalled before** running the script | It would fight with this setup, and uninstalling it later can remove Postfix and Dovecot. The script stops while it is installed | aaPanel → App Store → Installed → Mail Server → Uninstall |
 
 Packages the script installs: `postfix postfix-mysql dovecot-core dovecot-imapd dovecot-lmtpd
@@ -103,12 +103,13 @@ Receiving mail still needs port 25 inbound on the server.
    ```bash
    bash /www/wwwroot/hunario.com/deploy/mailserver-install.sh
    ```
-   It asks for the **MySQL root password** (aaPanel → Databases → Root password) and an
-   optional email for certificate expiry warnings. Then it:
+   It only asks for an optional email for certificate expiry warnings; no MySQL root password is
+   needed. Then it:
    - checks that `mail.<domain>` points to this server, that no other program uses the mail ports,
      and whether outbound port 25 is open;
-   - creates a read-only MySQL user `mailserver` (SELECT on `domains`, `email_accounts`, and only
-     `id, is_active, expires_at` of `users`) with a random password;
+   - lets Postfix and Dovecot log in to MySQL with the app's own database user from `.env`
+     (over 127.0.0.1) and tests that login; their config files are readable only by root and the
+     mail services;
    - gets a Let's Encrypt certificate for `mail.<domain>` (renewals reload Postfix and Dovecot);
    - configures Postfix, Dovecot, Rspamd, the mail log for the app and the firewall;
    - writes the `.env` keys below, adds the scheduler cron for the `www` user, and starts everything.
