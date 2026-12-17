@@ -57,7 +57,7 @@
             <div class="card">
                 <div class="card-header">Mailbox</div>
                 <div class="card-body">
-                    @include('admin.email-accounts._usage', ['account' => $account])
+                    @include('partials.mailbox-usage', ['account' => $account])
                     <dl class="row small mt-3 mb-0">
                         <dt class="col-5 fw-normal text-body-secondary">Domain</dt>
                         <dd class="col-7"><a href="{{ route('admin.domains.show', $account->domain) }}">{{ $account->domain->name }}</a></dd>

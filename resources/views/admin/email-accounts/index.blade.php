@@ -69,7 +69,7 @@
                             </td>
                             <td><a href="{{ route('admin.users.show', $account->user) }}" class="text-decoration-none">{{ $account->user->name }}</a></td>
                             <td style="min-width: 150px">
-                                @include('admin.email-accounts._usage', ['account' => $account])
+                                @include('partials.mailbox-usage', ['account' => $account])
                             </td>
                             <td class="text-nowrap">
                                 <x-check-badge :ok="$account->imap_enabled" label="IMAP" />

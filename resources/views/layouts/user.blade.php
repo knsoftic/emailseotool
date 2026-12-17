@@ -1,10 +1,15 @@
 @extends('layouts.base')
 
+@php
+    $user = auth()->user();
+    // Read by layouts/base: the saved theme and where the theme button saves it.
+    $themePreference = $user->settings->theme;
+    $themeSaveUrl = route('profile.theme');
+@endphp
+
 @section('body-class', 'panel-user')
 
 @section('body')
-    @php($user = auth()->user())
-
     <div class="app-shell">
         <aside class="app-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar" aria-label="Main menu">
             <div class="sidebar-inner">
@@ -22,7 +27,18 @@
                         <i class="bi bi-house"></i> Dashboard
                     </a>
 
+                    <div class="sidebar-label">Email</div>
+                    <a href="{{ route('email-accounts.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('email-accounts.*')])>
+                        <i class="bi bi-envelope-at"></i> My Email Accounts
+                    </a>
+                    <a href="{{ route('storage') }}" @class(['sidebar-link', 'active' => request()->routeIs('storage')])>
+                        <i class="bi bi-hdd"></i> Storage
+                    </a>
+
                     <div class="sidebar-label">Account</div>
+                    <a href="{{ route('profile.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('profile.*')])>
+                        <i class="bi bi-person-circle"></i> Profile &amp; Settings
+                    </a>
                     <a href="{{ route('password.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('password.*')])>
                         <i class="bi bi-shield-lock"></i> Change Password
                     </a>

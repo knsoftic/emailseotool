@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -64,6 +66,22 @@ class User extends Authenticatable
     public function emailAccounts(): HasMany
     {
         return $this->hasMany(EmailAccount::class);
+    }
+
+    /**
+     * Preferences; an unsaved default row when the user never changed them.
+     *
+     * @return HasOne<UserSetting, $this>
+     */
+    public function settings(): HasOne
+    {
+        return $this->hasOne(UserSetting::class)->withDefault(['theme' => 'system']);
+    }
+
+    /** A date shown in the user's own timezone. */
+    public function localTime(?CarbonInterface $date): ?CarbonInterface
+    {
+        return $date?->copy()->setTimezone($this->settings->timezoneName());
     }
 
     public function isExpired(): bool

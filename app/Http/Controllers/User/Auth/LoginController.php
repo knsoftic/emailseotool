@@ -37,7 +37,15 @@ class LoginController extends Controller
 
         $request->session()->regenerate();
 
-        Auth::guard('web')->user()->forceFill([
+        $user = Auth::guard('web')->user();
+
+        // Kept for this session so the panel can show the login before this one.
+        $request->session()->put('previous_login', [
+            'at' => $user->last_login_at?->toIso8601String(),
+            'ip' => $user->last_login_ip,
+        ]);
+
+        $user->forceFill([
             'last_login_at' => now(),
             'last_login_ip' => $request->ip(),
         ])->save();

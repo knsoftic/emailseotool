@@ -131,7 +131,7 @@
                         @foreach ($user->emailAccounts as $account)
                             <tr>
                                 <td class="fw-semibold">{{ $account->email }}</td>
-                                <td style="min-width: 150px">@include('admin.email-accounts._usage', ['account' => $account])</td>
+                                <td style="min-width: 150px">@include('partials.mailbox-usage', ['account' => $account])</td>
                                 <td class="text-nowrap">
                                     <x-check-badge :ok="$account->imap_enabled" label="IMAP" />
                                     <x-check-badge :ok="$account->smtp_enabled" label="SMTP" />

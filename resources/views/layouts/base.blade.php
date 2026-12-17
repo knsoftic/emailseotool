@@ -6,9 +6,11 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title') · {{ config('app.name') }}</title>
     <script>
-        // Apply the saved light/dark theme before the page paints.
+        // Apply the light/dark theme before the page paints. A logged-in user's saved
+        // choice wins ("system" = follow the device); otherwise this browser's choice.
         (function () {
-            var theme = localStorage.getItem('theme');
+            var pref = @json($themePreference ?? null);
+            var theme = pref === 'light' || pref === 'dark' ? pref : (pref === 'system' ? null : localStorage.getItem('theme'));
             if (theme !== 'light' && theme !== 'dark') {
                 theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             }
@@ -19,7 +21,7 @@
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
-<body class="@yield('body-class')">
+<body class="@yield('body-class')" @isset($themeSaveUrl) data-theme-url="{{ $themeSaveUrl }}" @endisset>
     @yield('body')
 
     <script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>

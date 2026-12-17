@@ -1,6 +1,6 @@
 # Installation & Requirements
 
-## A. What the web app needs (Phases 1–2)
+## A. What the web app needs (Phases 1–3)
 
 | Item | Version |
 |---|---|

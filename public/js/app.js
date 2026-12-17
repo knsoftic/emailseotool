@@ -7,6 +7,20 @@ document.addEventListener('click', function (event) {
     var next = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-bs-theme', next);
     localStorage.setItem('theme', next);
+
+    // User panel: also save the choice to the account (works on every device).
+    var url = document.body.getAttribute('data-theme-url');
+    if (url) {
+        fetch(url, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+            },
+            body: JSON.stringify({ theme: next })
+        });
+    }
 });
 
 // Ask before submitting forms that have data-confirm="Question?" (e.g. delete).

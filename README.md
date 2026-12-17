@@ -4,6 +4,7 @@ Built phase by phase.
 
 - **Phase 1 (done):** two separate panels, authentication, Bootstrap 5 UI with light/dark theme.
 - **Phase 2 (done):** admin dashboard with real statistics and charts, full user management, domains with DNS checks and DKIM keys, email accounts (mailboxes) with quotas.
+- **Phase 3 (done):** user panel: dashboard, own mailboxes with mail-app settings, mailbox password change, storage and limits, profile, theme and timezone.
 
 - Architecture, database plan and phases: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Local setup, aaPanel deploy and mail-server requirements: [docs/INSTALLATION.md](docs/INSTALLATION.md)
@@ -24,6 +25,7 @@ Built phase by phase.
 - Domains: add a domain (a 2048-bit DKIM key is created, private key encrypted), DNS guide with the exact MX / A / SPF / DKIM / DMARC / PTR records, live DNS + SSL check (`php artisan domains:check-dns`, also daily), verified status.
 - Email accounts: create mailboxes for a user on an active domain, generated password shown once and stored as a Dovecot `{SHA512-CRYPT}` hash, quota (all of a user's quotas fit inside their storage limit), IMAP / SMTP access switches, enable / disable, reset password, delete.
 - Mail sending and receiving start with the mail server in Phase 4: Postfix and Dovecot will read the `domains` and `email_accounts` tables directly.
+- User panel: dashboard (own mailboxes, emails sent / received, storage, daily sending use, previous login, warnings for a nearly full mailbox, the sending limit and account expiry); My Email Accounts with the IMAP / SMTP settings for mail apps and a mailbox password change (needs the login password); storage page with the quota of each mailbox; profile (name, login email, phone) and preferences (theme saved to the account, timezone for all dates). A user only ever sees their own mailboxes.
 - Both panels: change own password, light / dark theme, works on mobile.
 
 ## Setup (XAMPP MySQL)
@@ -88,6 +90,6 @@ Tests use an in-memory SQLite database (see `phpunit.xml`), so they never touch 
 - `bootstrap/app.php` — loads the admin routes, guest / logged-in redirects per panel
 - `config/auth.php` — guards `web` (users) and `admin` (admins)
 - `app/Http/Controllers/Admin/` — admin login, dashboard, users, password
-- `app/Http/Controllers/User/` — user login, dashboard, password
+- `app/Http/Controllers/User/` — user login, dashboard, email accounts, storage, profile, password
 - `app/Http/Middleware/EnsureAccountIsActive.php` — logs out suspended accounts (`active`, `active:admin`)
 - `resources/views/layouts/` — `admin`, `user` and `auth` layouts; `public/css/app.css`, `public/js/app.js`

@@ -105,7 +105,7 @@ Laravel's own tables (`sessions`, `cache`, `jobs`, `failed_jobs`, `password_rese
 | 12 | `subscriptions` (plans) | name, max_email_accounts, storage_mb, daily_send_limit, is_active | has many `users` | 7 |
 | 13 | `notifications` | Laravel standard: type, notifiable, data (json), read_at | morph to admin/user | 4–5 |
 | 14 | `email_logs` | direction (in/out), message_id, from_email, to_email, subject, status (queued/sent/failed/bounced/received), smtp_response | email_account (set null, so statistics survive a deleted mailbox) | **2 (table + dashboard)**, filled from 4 |
-| 15 | `user_settings` | theme, signature, timezone, notification choices | user (cascade, one-to-one) | 3 |
+| 15 | `user_settings` | theme (system/light/dark), timezone; signature and notification choices come with Phases 5 and 4 | user (cascade, one-to-one) | **3 (theme, timezone)** |
 | 16 | `audit_logs` | actor (admin/user), action, subject, ip, user_agent, meta (json) | morph to admin/user | 8 |
 
 Postfix and Dovecot only read `domains` (name, is_active) and `email_accounts`
@@ -120,9 +120,10 @@ app/
   Http/Controllers/User/         user panel (guard: web)
   Http/Controllers/User/Auth/    user login / logout
   Http/Middleware/EnsureAccountIsActive.php   blocks deactivated admins and users
-  Models/Admin.php, Models/User.php
+  Models/                        Admin, User, UserSetting, Domain, EmailAccount, EmailLog
   Services/Dns/                  DNS checker (MX, SPF, DKIM, DMARC, SSL, PTR)
   Services/Dkim/                 DKIM key generator
+  Services/UserUsage.php         a user's sent / received counts and storage (user panel)
   Support/MailboxPassword.php    mailbox passwords in Dovecot SHA512-CRYPT format
   Console/Commands/              domains:check-dns (scheduled daily)
 routes/
@@ -142,7 +143,7 @@ deploy/aapanel-deploy.sh         one-command deploy/update for aaPanel
 |---|---|
 | 1. Project setup: Laravel, MySQL, structure, separate admin/user auth, Bootstrap 5 UI, light/dark theme | **Done** |
 | 2. Admin panel: dashboard stats and charts, full user management, domains with DNS checks and DKIM, email accounts | **Done** |
-| 3. User panel: profile, email account access, storage info | Pending |
+| 3. User panel: dashboard, own mailboxes with mail-app settings and password change, storage and limits, profile, theme and timezone | **Done** |
 | 4. Mail server: Postfix, Dovecot, Rspamd, DNS (SPF/DKIM/DMARC/PTR) | Pending (needs the server requirements in INSTALLATION.md) |
 | 5. Webmail: folders, compose, reply, forward, attachments, search | Pending |
 | 6. Email marketing: contacts, CSV import, campaigns, templates, reports | Pending |
