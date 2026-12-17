@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Auth;
+namespace App\Http\Controllers\User\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -23,8 +23,7 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        // Only active accounts may log in.
-        $loggedIn = Auth::attemptWhen(
+        $loggedIn = Auth::guard('web')->attemptWhen(
             $credentials,
             fn (User $user) => $user->is_active,
             $request->boolean('remember'),
@@ -43,8 +42,8 @@ class LoginController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::logout();
-        $request->session()->invalidate();
+        Auth::guard('web')->logout();
+        $request->session()->regenerate(true);
         $request->session()->regenerateToken();
 
         return redirect()->route('login');

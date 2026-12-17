@@ -1,14 +1,23 @@
-# DEO Tools — User Management (Laravel 12)
+# DEO Tools — Email Hosting, Management & Marketing Platform (Laravel 12)
 
-A small user management system. **No public registration**: only an admin creates users.
+Built phase by phase. **Phase 1 (foundation) is done**: two separate panels, authentication, user management and the Bootstrap 5 UI with light/dark theme.
 
-## Features
-- Login / logout (with "remember me" and 5 attempts per minute throttle)
-- Roles: `admin` and `user`
-- Admin: list, search, add, edit, delete users; set role and Active/Inactive
-- Inactive users cannot log in; if deactivated while logged in, they are logged out on the next request
-- An admin cannot delete, deactivate or demote themselves
-- Every user can change their own password
+- Architecture, database plan and phases: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Local setup, aaPanel deploy and mail-server requirements: [docs/INSTALLATION.md](docs/INSTALLATION.md)
+
+## Two panels
+
+| Panel | URL | Login table | Who |
+|---|---|---|---|
+| Admin panel | `/admin/login` | `admins` | Platform admins |
+| User panel | `/login` | `users` | Customers created by an admin |
+
+- **No public registration.** Only an admin creates users.
+- Each panel has its own login session: an admin account cannot open the user panel and a user cannot open `/admin`.
+- Login: "remember me", 5 attempts per minute per email + IP.
+- Suspended accounts cannot log in; if suspended while logged in, they are logged out on the next request.
+- Admin: dashboard with real counts, user list with search and status filter, add / edit / delete users, suspend / activate.
+- Both panels: change own password, light / dark theme, works on mobile.
 
 ## Setup (XAMPP MySQL)
 1. Start **MySQL** in the XAMPP Control Panel.
@@ -36,20 +45,30 @@ A small user management system. **No public registration**: only an admin create
    php artisan migrate --seed
    ```
 
+No `npm` build is needed: Bootstrap 5.3 and Bootstrap Icons are in `public/vendor`.
+
 ## Run it
 ```powershell
 php artisan serve
 ```
-Open http://localhost:8000. Or with XAMPP Apache: http://localhost/deo%20tools/public
+- Admin panel: http://localhost:8000/admin/login
+- User panel: http://localhost:8000/login
+
+With XAMPP Apache instead: http://localhost/deo%20tools/public
 
 ## First admin
-`php artisan db:seed` creates the admin from these `.env` values:
+`php artisan db:seed` creates the first admin (in the `admins` table) from these `.env` values:
 ```
 ADMIN_NAME="Admin"
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=...
 ```
-If `ADMIN_PASSWORD` is empty, the seeder generates one and prints it.
+If `ADMIN_PASSWORD` is empty, the seeder generates one and prints it. If the admin already exists, it is skipped.
+
+Upgrading from the first version: `php artisan migrate` moves existing admin accounts from `users` into `admins` (same password) and removes the old `users.role` column.
+
+## Deploy (aaPanel)
+`deploy/aapanel-deploy.sh` installs or updates the site on aaPanel. It asks for the database name, user and password (you create the database in aaPanel first), runs the migrations and creates the first admin. Details in [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ## Tests
 ```powershell
@@ -58,8 +77,10 @@ php artisan test
 Tests use an in-memory SQLite database (see `phpunit.xml`), so they never touch the MySQL data.
 
 ## Main files
-- `routes/web.php` — routes
-- `app/Http/Controllers/Admin/UserController.php` — user CRUD
-- `app/Http/Controllers/Auth/LoginController.php` — login / logout
-- `app/Http/Middleware/EnsureUserIsAdmin.php`, `EnsureUserIsActive.php`
-- `resources/views/` — Blade views, `public/css/app.css` — styles
+- `routes/web.php` — user panel, `routes/admin.php` — admin panel (prefix `/admin`)
+- `bootstrap/app.php` — loads the admin routes, guest / logged-in redirects per panel
+- `config/auth.php` — guards `web` (users) and `admin` (admins)
+- `app/Http/Controllers/Admin/` — admin login, dashboard, users, password
+- `app/Http/Controllers/User/` — user login, dashboard, password
+- `app/Http/Middleware/EnsureAccountIsActive.php` — logs out suspended accounts (`active`, `active:admin`)
+- `resources/views/layouts/` — `admin`, `user` and `auth` layouts; `public/css/app.css`, `public/js/app.js`

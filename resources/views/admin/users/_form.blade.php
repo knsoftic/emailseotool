@@ -1,64 +1,48 @@
-@php($isSelf = $user->exists && $user->is(auth()->user()))
-
-<div class="row">
-    <div class="field">
-        <label for="name">Name</label>
-        <input id="name" type="text" name="name" value="{{ old('name', $user->name) }}" required>
-        @error('name') <div class="error">{{ $message }}</div> @enderror
+<div class="row g-3">
+    <div class="col-md-6">
+        <label for="name" class="form-label">Full name</label>
+        <input id="name" type="text" name="name" value="{{ old('name', $user->name) }}"
+               @class(['form-control', 'is-invalid' => $errors->has('name')]) required>
+        @error('name') <div class="invalid-feedback">{{ $message }}</div> @enderror
     </div>
 
-    <div class="field">
-        <label for="email">Email</label>
-        <input id="email" type="email" name="email" value="{{ old('email', $user->email) }}" required>
-        @error('email') <div class="error">{{ $message }}</div> @enderror
-    </div>
-</div>
-
-<div class="row">
-    <div class="field">
-        <label for="password">Password</label>
-        <input id="password" type="password" name="password" autocomplete="new-password" @required(! $user->exists)>
-        @if ($user->exists) <div class="hint">Leave blank to keep the current password.</div> @endif
-        @error('password') <div class="error">{{ $message }}</div> @enderror
+    <div class="col-md-6">
+        <label for="email" class="form-label">Email (login)</label>
+        <input id="email" type="email" name="email" value="{{ old('email', $user->email) }}"
+               @class(['form-control', 'is-invalid' => $errors->has('email')]) required>
+        @error('email') <div class="invalid-feedback">{{ $message }}</div> @enderror
     </div>
 
-    <div class="field">
-        <label for="password_confirmation">Confirm password</label>
-        <input id="password_confirmation" type="password" name="password_confirmation" autocomplete="new-password" @required(! $user->exists)>
-    </div>
-</div>
-
-<div class="row">
-    <div class="field">
-        <label for="role">Role</label>
-        <select id="role" name="role" @disabled($isSelf)>
-            @foreach (\App\Models\User::ROLES as $role)
-                <option value="{{ $role }}" @selected(old('role', $user->role) === $role)>{{ ucfirst($role) }}</option>
-            @endforeach
-        </select>
-        @if ($isSelf)
-            <input type="hidden" name="role" value="{{ $user->role }}">
-            <div class="hint">You cannot change your own role.</div>
-        @endif
-        @error('role') <div class="error">{{ $message }}</div> @enderror
+    <div class="col-md-6">
+        <label for="password" class="form-label">Password</label>
+        <input id="password" type="password" name="password" autocomplete="new-password"
+               @class(['form-control', 'is-invalid' => $errors->has('password')]) @required(! $user->exists)>
+        @error('password')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @else
+            <div class="form-text">{{ $user->exists ? 'Leave blank to keep the current password.' : 'At least 8 characters.' }}</div>
+        @enderror
     </div>
 
-    <div class="field">
-        <label>Status</label>
+    <div class="col-md-6">
+        <label for="password_confirmation" class="form-label">Confirm password</label>
+        <input id="password_confirmation" type="password" name="password_confirmation" class="form-control"
+               autocomplete="new-password" @required(! $user->exists)>
+    </div>
+
+    <div class="col-12">
         <input type="hidden" name="is_active" value="0">
-        <label class="check">
-            <input type="checkbox" name="is_active" value="1"
-                   @checked(old('is_active', $user->is_active)) @disabled($isSelf)>
-            Active (can log in)
-        </label>
-        @if ($isSelf)
-            <input type="hidden" name="is_active" value="1">
-            <div class="hint">You cannot deactivate yourself.</div>
-        @endif
+        <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="is_active" name="is_active" value="1"
+                   @checked(old('is_active', $user->is_active))>
+            <label class="form-check-label" for="is_active">Active — the user can log in</label>
+        </div>
     </div>
 </div>
 
-<div class="actions">
-    <button type="submit" class="btn btn-primary">{{ $user->exists ? 'Save Changes' : 'Create User' }}</button>
-    <a href="{{ route('admin.users.index') }}" class="btn">Cancel</a>
+<hr class="my-4">
+
+<div class="d-flex gap-2">
+    <button type="submit" class="btn btn-primary">{{ $user->exists ? 'Save changes' : 'Create user' }}</button>
+    <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary">Cancel</a>
 </div>

@@ -1,0 +1,149 @@
+# Architecture — Email Hosting, Management & Marketing Platform
+
+This document describes how the platform is built, how mail moves through it,
+and the full database plan. Tables are created phase by phase; the "Phase"
+column says when each one is added.
+
+## 1. Big picture
+
+```
+                        HTTPS
+  Browser  ───────────────────────►  Nginx ──► PHP-FPM ──► Laravel app
+  (Admin panel /admin,                                       │
+   User panel /)                                             ├── MySQL  (app data + mail lookups)
+                                                             ├── IMAP 993 (Dovecot, master user)  read mailboxes
+                                                             └── SMTP 587 (Postfix, SASL)          send mail
+                                                             ▲
+                         Laravel queue worker + scheduler ───┘  sending, campaigns, IMAP sync, stats
+
+  Internet ──SMTP 25──► Postfix ──LMTP──► Dovecot ──► /var/vmail/<domain>/<user>/Maildir
+                          │    ▲
+                          │    └── MySQL maps: domains, email_accounts (who exists, quota)
+                          └── Rspamd: spam filter, DKIM signing, SPF/DMARC checks
+```
+
+We use proven mail software (Postfix, Dovecot, Rspamd). The Laravel app never
+speaks raw SMTP/IMAP protocol itself: it uses well-known libraries on top of them.
+
+## 2. Components
+
+| Component | Job |
+|---|---|
+| **Laravel 12 app** | Admin panel, user panel, webmail UI, marketing, REST API, limits, notifications |
+| **MySQL / MariaDB** | One database. Postfix and Dovecot read `domains` and `email_accounts` directly, so a mailbox created in the admin panel exists on the mail server at once |
+| **Postfix** | Receives mail for our domains on port 25 (MX), sends mail out, accepts authenticated submission on 587/465 |
+| **Dovecot** | Stores mail (Maildir), serves IMAP 993, delivers via LMTP, does SASL auth for Postfix, enforces quota |
+| **Rspamd** | Spam scoring, DKIM signing for outgoing mail, SPF/DKIM/DMARC checks on incoming mail |
+| **Queue worker** | Laravel queue (`database` driver, no Redis needed) run by Supervisor: sends mail, campaign batches, IMAP sync |
+| **Scheduler** | `php artisan schedule:run` every minute (cron): scheduled campaigns, daily-limit reset, DNS checks, expiry checks |
+
+## 3. Two panels, two logins
+
+| | Admin panel | User panel |
+|---|---|---|
+| URL | `/admin` (login `/admin/login`) | `/` (login `/login`) |
+| Table | `admins` | `users` |
+| Laravel guard | `admin` | `web` |
+| Who | Super admin (platform owner) | Customers, e.g. "Usman" |
+
+The two are fully separate: a user account can never open the admin panel, and
+an admin login is not a user login. There is no public registration: only an
+admin creates users.
+
+## 4. Mail flows
+
+### Incoming (Ali on Gmail writes to usman@hunerio.com)
+1. Gmail looks up the MX record of `hunerio.com` → our server.
+2. Postfix accepts the mail only if `usman@hunerio.com` exists and is active in `email_accounts` (MySQL map).
+3. Rspamd checks SPF/DKIM/DMARC and spam score; spam goes to the Spam folder.
+4. Postfix hands the mail to Dovecot (LMTP), which stores it in Usman's Maildir and checks quota.
+5. The app's sync job (and the inbox page itself) reads new messages over IMAP, updates
+   `email_messages`, and sends a "New email" notification.
+
+### Outgoing (Usman sends from the webmail)
+1. Usman writes the mail in Compose.
+2. The app checks his daily sending limit and attachment rules.
+3. The mail is sent through Postfix submission (587, authenticated, TLS); Rspamd signs it with DKIM.
+4. The **real** SMTP answer is stored in `email_logs` (sent / failed + server response). No fake success.
+5. A copy is saved to the Sent folder over IMAP.
+6. Bounces that come back later are matched and the log is set to `bounced`.
+
+### Where messages live
+Dovecot's Maildir is the source of truth. The app keeps an index in
+`email_messages` (sender, subject, preview, flags, dates) so lists, search and
+statistics are fast. Message bodies and attachments are read from IMAP when opened,
+so mail is never stored twice.
+
+The webmail logs in to IMAP with a **Dovecot master user** (`usman@hunerio.com*webmail`),
+so mailbox passwords never need to be stored in readable form.
+
+## 5. Passwords and secrets
+- Admin and user login passwords: bcrypt (Laravel `hashed` cast).
+- Mailbox passwords: `SHA512-CRYPT` hash, the format Dovecot checks directly. Generated
+  passwords are shown once and never stored in plain text.
+- DKIM private keys: encrypted with the Laravel `APP_KEY`.
+- Dovecot master user password and SMTP settings: only in `.env` and the server config.
+
+## 6. Database structure
+
+Laravel's own tables (`sessions`, `cache`, `jobs`, `failed_jobs`, `password_reset_tokens`,
+`migrations`) are not listed. All foreign keys use `ON DELETE` rules shown below.
+
+| # | Table | Key columns | Relations | Phase |
+|---|---|---|---|---|
+| 1 | `admins` | name, email (unique), password, role, is_active, last_login_at, last_login_ip | — | **1 (done)** |
+| 2 | `users` | name, email (unique), password, is_active → later: username (unique), phone, status (active/suspended), storage_limit_mb, daily_send_limit, expires_at, last_login_at | belongs to `subscriptions` | **1 (done)**, extended in 2 |
+| 3 | `domains` | name (unique), is_active, mx_ok, spf_ok, dkim_ok, dmarc_ok, ssl_ok, dkim_selector, dkim_public_key, dkim_private_key (encrypted), verified_at, last_checked_at | has many `email_accounts` | 2 |
+| 4 | `email_accounts` | local_part, email (unique), password_hash (SHA512-CRYPT), quota_mb, used_bytes, is_active, imap_enabled, smtp_enabled, last_synced_at | user (cascade), domain (restrict) | 2 |
+| 5 | `email_messages` | imap_uid, message_id, in_reply_to, thread_key, from_name, from_email, to/cc (json), subject, snippet, sent_at, is_read, is_starred, has_attachments, size_bytes; FULLTEXT(subject, snippet, from_name, from_email) | email_account (cascade), folder (cascade) | 5 |
+| 6 | `email_folders` | name, imap_path, type (inbox/sent/drafts/spam/trash/starred/archive/custom), uidvalidity, last_uid, unread_count, total_count | email_account (cascade) | 5 |
+| 7 | `email_attachments` | filename, mime_type, size_bytes, imap_part (incoming) or storage_path (drafts/outgoing) | email_message (cascade) | 5 |
+| 8 | `contacts` | email, name, status (subscribed/unsubscribed/bounced), consent_at, consent_source, unsubscribe_token | user (cascade), contact_list (cascade) | 6 |
+| 9 | `contact_lists` | name, description | user (cascade) | 6 |
+| 10 | `campaigns` | name, sender_name, subject, html_body, status (draft/scheduled/sending/sent/failed), scheduled_at, sent_at | user (cascade), email_account (sender), contact_list | 6 |
+| 11 | `campaign_logs` | status (queued/sent/bounced/failed), opened_at, clicked_at, unsubscribed_at, error | campaign (cascade), contact (cascade) | 6 |
+| 12 | `subscriptions` (plans) | name, max_email_accounts, storage_mb, daily_send_limit, is_active | has many `users` | 7 |
+| 13 | `notifications` | Laravel standard: type, notifiable, data (json), read_at | morph to admin/user | 4–5 |
+| 14 | `email_logs` | direction (in/out), message_id, to_email, subject, status (queued/sent/failed/bounced), smtp_response | email_account (cascade) | 4 |
+| 15 | `user_settings` | theme, signature, timezone, notification choices | user (cascade, one-to-one) | 3 |
+| 16 | `audit_logs` | actor (admin/user), action, subject, ip, user_agent, meta (json) | morph to admin/user | 8 |
+
+Postfix and Dovecot only read `domains` (name, is_active) and `email_accounts`
+(email, password_hash, quota_mb, is_active). Mail folders on disk: `/var/vmail/<domain>/<local_part>/`.
+
+## 7. Project structure
+
+```
+app/
+  Http/Controllers/Admin/        admin panel (guard: admin)
+  Http/Controllers/Admin/Auth/   admin login / logout
+  Http/Controllers/User/         user panel (guard: web)
+  Http/Controllers/User/Auth/    user login / logout
+  Http/Middleware/EnsureAccountIsActive.php   blocks deactivated admins and users
+  Models/Admin.php, Models/User.php
+  Services/                      (Phase 4+) mail server provisioning, IMAP client, DNS checker
+routes/
+  web.php                        user panel
+  admin.php                      admin panel, mounted at /admin
+resources/views/
+  layouts/base, admin, user, auth
+  admin/…, user/…, auth/…
+public/vendor/                   Bootstrap 5.3.9 and Bootstrap Icons 1.13.2 (no build step)
+docs/                            this file and INSTALLATION.md
+deploy/aapanel-deploy.sh         one-command deploy/update for aaPanel
+```
+
+## 8. Phase status
+
+| Phase | Status |
+|---|---|
+| 1. Project setup: Laravel, MySQL, structure, separate admin/user auth, Bootstrap 5 UI, light/dark theme | **Done** |
+| 2. Admin panel: dashboard stats, full user fields, domains, email accounts | Pending |
+| 3. User panel: profile, email account access, storage info | Pending |
+| 4. Mail server: Postfix, Dovecot, Rspamd, DNS (SPF/DKIM/DMARC/PTR) | Pending (needs the server requirements in INSTALLATION.md) |
+| 5. Webmail: folders, compose, reply, forward, attachments, search | Pending |
+| 6. Email marketing: contacts, CSV import, campaigns, templates, reports | Pending |
+| 7. Plans and limits | Pending |
+| 8. Security: 2FA, audit logs, permissions, rate limits | Pending (login rate limit already done) |
+| 9. Testing | Each phase has its own tests |
+| 10. Final deployment | Deploy script exists for the app; mail server deploy comes with Phase 4 |

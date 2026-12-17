@@ -1,25 +1,24 @@
 <?php
 
-use App\Http\Controllers\Admin\UserController;
-use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\PasswordController;
+use App\Http\Controllers\User\Auth\LoginController;
+use App\Http\Controllers\User\DashboardController;
+use App\Http\Controllers\User\PasswordController;
 use Illuminate\Support\Facades\Route;
 
-// No public registration: accounts are created by an admin only.
+/*
+| User panel (guard "web"). The admin panel lives in routes/admin.php under /admin.
+| No public registration: users are created by an admin.
+*/
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
-    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:5,1');
+    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
 });
 
 Route::middleware(['auth', 'active'])->group(function () {
-    Route::view('/', 'dashboard')->name('dashboard');
+    Route::get('/', DashboardController::class)->name('dashboard');
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
-
-    Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
-        Route::resource('users', UserController::class)->except('show');
-    });
 });
