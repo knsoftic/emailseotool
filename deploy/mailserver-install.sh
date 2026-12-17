@@ -800,14 +800,19 @@ as_www artisan mail:sync-dkim || die "Could not write the DKIM keys to $DKIM_DIR
 # ---------- Scheduler (runs the mail jobs every minute, as www) ----------
 CRON_LINE="* * * * * cd $SITE && $PHP -d disable_functions= artisan schedule:run >> /dev/null 2>&1"
 CURRENT_CRON=$(crontab -u www -l 2>/dev/null || true)
-if grep -qF "artisan schedule:run" <<<"$CURRENT_CRON"; then
-  echo "Scheduler cron for www already exists."
+if grep -qxF "$CRON_LINE" <<<"$CURRENT_CRON"; then
+  echo "Scheduler cron for www is set."
 else
-  printf '%s\n%s\n' "$CURRENT_CRON" "$CRON_LINE" | sed '/^$/d' | crontab -u www -
-  echo "Added the scheduler cron for the www user."
+  # Replaces an older schedule:run line too: aaPanel's PHP needs -d disable_functions= (proc_open).
+  OTHER_LINES=$(grep -avF "artisan schedule:run" <<<"$CURRENT_CRON" || true)
+  printf '%s\n%s\n' "$OTHER_LINES" "$CRON_LINE" | sed '/^$/d' | crontab -u www -
+  echo "Set the scheduler cron for the www user."
 fi
-ROOT_CRON=$( (crontab -l 2>/dev/null; cat /www/server/cron/* 2>/dev/null) | grep -F "artisan schedule:run" || true)
-[ -z "$ROOT_CRON" ] || warn "A root cron (aaPanel > Cron) also runs 'artisan schedule:run'. Delete it: as root it creates files the site cannot write."
+# A second scheduler running as root (crontab or an aaPanel Cron task; their .log files are skipped).
+ROOT_CRON=$(crontab -l 2>/dev/null | grep -aF "artisan schedule:run" || true)
+PANEL_CRON=$(grep -alF "artisan schedule:run" /www/server/cron/* 2>/dev/null | grep -vE '\.(log|disabled)$' || true)
+[ -z "$ROOT_CRON" ] || warn "root's crontab also runs 'artisan schedule:run' (crontab -e as root). Remove that line: as root it creates files the site cannot write."
+[ -z "$PANEL_CRON" ] || warn "An aaPanel Cron task also runs 'artisan schedule:run' as root ($(echo $PANEL_CRON)). Delete it in aaPanel > Cron: as root it creates files the site cannot write."
 
 # ---------- Firewall ----------
 say "Opening ports 25, 465, 587, 993"
