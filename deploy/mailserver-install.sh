@@ -117,8 +117,8 @@ fi
 [ "$RESOLVED" = "$SERVER_IP" ] || die "$MAIL_HOST points to $RESOLVED, but this server is $SERVER_IP. Fix the A record first."
 echo "DNS: $MAIL_HOST -> $SERVER_IP (this server)."
 
-# Postfix/Dovecot from an earlier run are fine; exim4 is replaced when Postfix is installed.
-BUSY=$(ss -ltnpH 2>/dev/null | awk '$4 ~ /:(25|465|587|993)$/' | grep -vE '"(master|dovecot|exim4)"' || true)
+# Postfix/Dovecot from an earlier run are fine; sendmail and exim4 are replaced when Postfix is installed.
+BUSY=$(ss -ltnpH 2>/dev/null | awk '$4 ~ /:(25|465|587|993)$/' | grep -vE '"(master|dovecot|exim4|sendmail[a-z-]*)"' || true)
 [ -z "$BUSY" ] || die "Another program already uses a mail port:
 $BUSY"
 DOVEADM_BUSY=$(ss -ltnpH "sport = :$DOVEADM_PORT" 2>/dev/null | grep -v '"dovecot"' || true)
@@ -154,8 +154,17 @@ export DEBIAN_FRONTEND=noninteractive
 echo "postfix postfix/main_mailer_type select Internet Site" | debconf-set-selections
 echo "postfix postfix/mailname string $MAIL_HOST" | debconf-set-selections
 apt-get update -qq
+# Only one mail server can run: installing Postfix removes sendmail / exim4.
+OTHER_MTA=$(dpkg-query -W -f='${Package} ${db:Status-Status}\n' sendmail-bin 'exim4-daemon-*' 2>/dev/null | awk '$2 == "installed" {print $1}' | tr '\n' ' ' || true)
+if [ -n "$OTHER_MTA" ]; then
+  echo "Replacing $OTHER_MTA with Postfix."
+  systemctl stop sendmail exim4 >/dev/null 2>&1 || true
+fi
 apt-get install -y -qq postfix postfix-mysql dovecot-core dovecot-imapd dovecot-lmtpd dovecot-mysql \
   dovecot-sieve certbot rsyslog logrotate cron curl ca-certificates >/dev/null
+if ss -ltnpH 2>/dev/null | grep -qE '"(sendmail[a-z-]*|exim4)"'; then
+  die "sendmail or exim4 still runs on the mail ports. Remove it (apt-get remove sendmail-bin) and run this script again."
+fi
 
 DV=$(dovecot --version | awk '{print $1}')
 case "$DV" in
