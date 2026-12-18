@@ -7,7 +7,9 @@ use App\Models\Domain;
 use App\Models\EmailAccount;
 use App\Models\EmailLog;
 use App\Models\User;
+use App\Services\Dns\DnsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class AdminDashboardTest extends TestCase
@@ -77,5 +79,50 @@ class AdminDashboardTest extends TestCase
         $this->assertCount(14, $traffic);
         $this->assertSame(['out' => 3, 'in' => 1], array_intersect_key(end($traffic), ['out' => 0, 'in' => 0]));
         $this->assertSame(5, array_sum(array_column($traffic, 'out')));
+    }
+
+    public function test_pending_work_is_listed_until_it_is_done(): void
+    {
+        config(['mailserver.ip' => '187.77.138.214', 'mailserver.hostname' => 'mail.hunario.com']);
+        $this->mock(DnsResolver::class)->shouldReceive('ptr')->once()->with('187.77.138.214')->andReturn('srv1910435.hstgr.cloud');
+
+        $response = $this->actingAs(Admin::factory()->create(), 'admin')->get('/admin')
+            ->assertOk()
+            ->assertSee('Pending work')
+            ->assertSee('Reverse DNS (PTR) for the mail server')
+            ->assertSee('set 187.77.138.214 to mail.hunario.com')
+            ->assertSee('Campaigns: send a template to chosen contacts')
+            ->assertSee('Two-factor login');
+
+        $this->assertSame(8, count($response->viewData('pendingWork')));
+    }
+
+    public function test_finished_items_leave_the_list_by_themselves(): void
+    {
+        config(['mailserver.ip' => '187.77.138.214', 'mailserver.hostname' => 'mail.hunario.com']);
+        $this->mock(DnsResolver::class)->shouldReceive('ptr')->once()->andReturn('mail.hunario.com');
+        Route::get('/campaigns-built', fn () => 'ok')->name('marketing.campaigns.create');
+        app('router')->getRoutes()->refreshNameLookups();
+
+        $admin = Admin::factory()->create();
+        $response = $this->actingAs($admin, 'admin')->get('/admin')
+            ->assertOk()
+            ->assertDontSee('Reverse DNS (PTR) for the mail server')
+            ->assertDontSee('Campaigns: send a template to chosen contacts')
+            ->assertSee('Campaign reports: who got the email and who did not');
+        $this->assertSame(6, count($response->viewData('pendingWork')));
+
+        // The DNS answer is kept for a while: the second visit does not look it up again.
+        $this->actingAs($admin, 'admin')->get('/admin')->assertOk();
+    }
+
+    public function test_pending_ptr_without_server_settings_skips_the_lookup(): void
+    {
+        config(['mailserver.ip' => null, 'mailserver.hostname' => null]);
+        $this->mock(DnsResolver::class)->shouldNotReceive('ptr');
+
+        $this->actingAs(Admin::factory()->create(), 'admin')->get('/admin')
+            ->assertOk()
+            ->assertSee('Set MAIL_SERVER_IP and MAIL_SERVER_HOSTNAME in .env first.');
     }
 }

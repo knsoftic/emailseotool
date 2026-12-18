@@ -5,6 +5,9 @@ use App\Http\Controllers\User\Auth\LoginController;
 use App\Http\Controllers\User\ComposeController;
 use App\Http\Controllers\User\DashboardController;
 use App\Http\Controllers\User\EmailAccountController;
+use App\Http\Controllers\User\Marketing\ContactController;
+use App\Http\Controllers\User\Marketing\ContactImportController;
+use App\Http\Controllers\User\Marketing\EmailTemplateController;
 use App\Http\Controllers\User\PasswordController;
 use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\StorageController;
@@ -55,6 +58,30 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/folders', [WebmailFolderController::class, 'store'])->name('folders.store');
         Route::put('/folders', [WebmailFolderController::class, 'update'])->name('folders.update');
         Route::delete('/folders', [WebmailFolderController::class, 'destroy'])->name('folders.destroy');
+    });
+
+    // Email marketing (own contacts and templates only; others return 404)
+    Route::prefix('/marketing')->name('marketing.')->group(function () {
+        Route::get('/contacts', [ContactController::class, 'index'])->name('contacts.index');
+        Route::get('/contacts/create', [ContactController::class, 'create'])->name('contacts.create');
+        Route::post('/contacts', [ContactController::class, 'store'])->name('contacts.store');
+        Route::post('/contacts/bulk', [ContactController::class, 'bulk'])->name('contacts.bulk');
+        Route::get('/contacts/import', [ContactImportController::class, 'create'])->name('contacts.import');
+        Route::post('/contacts/import', [ContactImportController::class, 'store'])
+            ->middleware('throttle:10,1')->name('contacts.import.store');
+        Route::get('/contacts/sample.csv', [ContactImportController::class, 'sample'])->name('contacts.sample');
+        Route::get('/contacts/{contact}/edit', [ContactController::class, 'edit'])->whereNumber('contact')->name('contacts.edit');
+        Route::put('/contacts/{contact}', [ContactController::class, 'update'])->whereNumber('contact')->name('contacts.update');
+        Route::delete('/contacts/{contact}', [ContactController::class, 'destroy'])->whereNumber('contact')->name('contacts.destroy');
+
+        Route::get('/templates', [EmailTemplateController::class, 'index'])->name('templates.index');
+        Route::get('/templates/create', [EmailTemplateController::class, 'create'])->name('templates.create');
+        Route::post('/templates', [EmailTemplateController::class, 'store'])->name('templates.store');
+        Route::get('/templates/{template}/edit', [EmailTemplateController::class, 'edit'])->whereNumber('template')->name('templates.edit');
+        Route::put('/templates/{template}', [EmailTemplateController::class, 'update'])->whereNumber('template')->name('templates.update');
+        Route::delete('/templates/{template}', [EmailTemplateController::class, 'destroy'])->whereNumber('template')->name('templates.destroy');
+        Route::get('/templates/{template}/preview', [EmailTemplateController::class, 'preview'])
+            ->whereNumber('template')->name('templates.preview');
     });
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

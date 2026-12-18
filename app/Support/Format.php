@@ -34,6 +34,16 @@ class Format
         return self::trim($bytes).' '.$units[$i];
     }
 
+    /** 950 → "950", 25000 → "25K", 1250000 → "1.3M" */
+    public static function compact(int|float $number): string
+    {
+        return match (true) {
+            $number >= 1_000_000 => self::trim(round($number / 1_000_000, 1)).'M',
+            $number >= 1_000 => self::trim(round($number / 1_000, 1)).'K',
+            default => (string) (int) $number,
+        };
+    }
+
     /** Date of an email in a list: "14:05" today, "3 Dec" this year, "03/12/2025" before. */
     public static function mailDate(?CarbonInterface $date, User $user): string
     {

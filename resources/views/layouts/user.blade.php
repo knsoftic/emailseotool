@@ -41,6 +41,14 @@
                         <i class="bi bi-hdd"></i> Storage
                     </a>
 
+                    <div class="sidebar-label">Marketing</div>
+                    <a href="{{ route('marketing.contacts.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('marketing.contacts.*')])>
+                        <i class="bi bi-person-lines-fill"></i> Contacts
+                    </a>
+                    <a href="{{ route('marketing.templates.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('marketing.templates.*')])>
+                        <i class="bi bi-file-earmark-richtext"></i> Templates
+                    </a>
+
                     <div class="sidebar-label">Account</div>
                     <a href="{{ route('profile.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('profile.*')])>
                         <i class="bi bi-person-circle"></i> Profile &amp; Settings
@@ -81,7 +89,7 @@
                 </div>
             </header>
 
-            <main @class(['app-content', 'app-content-wide' => request()->routeIs('mail.*')])>
+            <main @class(['app-content', 'app-content-wide' => request()->routeIs('mail.*', 'marketing.contacts.index')])>
                 @include('partials.flash')
                 @yield('content')
             </main>

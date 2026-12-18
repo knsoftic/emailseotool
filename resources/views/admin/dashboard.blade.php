@@ -35,6 +35,28 @@
         </div>
     @endunless
 
+    @if ($pendingWork)
+        <div class="card mb-3 pending-work">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-list-check me-1"></i> Pending work</span>
+                <span class="badge text-bg-warning">{{ count($pendingWork) }} open</span>
+            </div>
+            <ul class="list-group list-group-flush">
+                @foreach ($pendingWork as $item)
+                    <li class="list-group-item d-flex gap-3 align-items-start">
+                        <i class="bi {{ $item['icon'] }} text-warning-emphasis fs-5 lh-1 mt-1"></i>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="fw-semibold">{{ $item['title'] }}</div>
+                            <div class="small text-body-secondary">{{ $item['detail'] }}</div>
+                        </div>
+                        <span class="badge text-bg-light border flex-shrink-0">{{ $item['phase'] }}</span>
+                    </li>
+                @endforeach
+            </ul>
+            <div class="card-footer small text-body-secondary">Each item leaves this list by itself once it is built (or, for the server, once it is set).</div>
+        </div>
+    @endif
+
     <div class="row g-3 mb-3">
         @foreach ([
             ['Total users', number_format($totalUsers), $newThisMonth.' new this month', 'bi-people', 'primary', route('admin.users.index')],

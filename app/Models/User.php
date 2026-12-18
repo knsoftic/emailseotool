@@ -69,6 +69,26 @@ class User extends Authenticatable
     }
 
     /**
+     * Email marketing: websites the user reaches out to.
+     *
+     * @return HasMany<Contact, $this>
+     */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(Contact::class);
+    }
+
+    /**
+     * Email marketing: the user's reusable emails.
+     *
+     * @return HasMany<EmailTemplate, $this>
+     */
+    public function emailTemplates(): HasMany
+    {
+        return $this->hasMany(EmailTemplate::class);
+    }
+
+    /**
      * Preferences; an unsaved default row when the user never changed them.
      *
      * @return HasOne<UserSetting, $this>

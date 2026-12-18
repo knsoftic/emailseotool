@@ -7,6 +7,7 @@ use App\Models\Domain;
 use App\Models\EmailAccount;
 use App\Models\EmailLog;
 use App\Models\User;
+use App\Services\Admin\PendingWork;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
@@ -18,7 +19,7 @@ class DashboardController extends Controller
 {
     private const TRAFFIC_DAYS = 14;
 
-    public function __invoke(): View
+    public function __invoke(PendingWork $pendingWork): View
     {
         $now = now();
 
@@ -34,6 +35,8 @@ class DashboardController extends Controller
         $bounced = $delivery[EmailLog::STATUS_BOUNCED] ?? 0;
 
         return view('admin.dashboard', [
+            'pendingWork' => $pendingWork->open(),
+
             'totalUsers' => $totalUsers,
             'activeUsers' => $totalUsers - $suspendedUsers - $expiredUsers,
             'suspendedUsers' => $suspendedUsers,
