@@ -16,6 +16,8 @@ use Throwable;
  */
 class PolicyServer
 {
+    private const RETRY = '451 4.3.0 Could not check the sending limit. Please try again in a few minutes.';
+
     public function __construct(private readonly SendLimiter $limiter) {}
 
     /**
@@ -39,7 +41,13 @@ class PolicyServer
                 continue;
             }
 
-            fwrite($out, 'action='.$this->decide($attributes)."\n\n");
+            try {
+                $action = $this->decide($attributes);
+            } catch (Throwable) {
+                $action = self::RETRY;
+            }
+
+            fwrite($out, 'action='.$action."\n\n");
             fflush($out);
             $attributes = [];
             $handled++;
@@ -64,9 +72,10 @@ class PolicyServer
         try {
             $result = $this->limiter->attempt($login, (int) ($attributes['recipient_count'] ?? 1));
         } catch (Throwable $e) {
-            report($e);
+            // Even when the error cannot be logged, Postfix must get an answer.
+            rescue(fn () => report($e), report: false);
 
-            return '451 4.3.0 Could not check the sending limit. Please try again in a few minutes.';
+            return self::RETRY;
         }
 
         return $result['allowed'] ? 'DUNNO' : '550 5.7.1 '.$result['message'];

@@ -7,6 +7,7 @@ use App\Models\EmailAccount;
 use App\Models\User;
 use App\Services\Mail\PolicyServer;
 use App\Services\Mail\SendLimiter;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
 use Tests\TestCase;
@@ -143,6 +144,19 @@ class SendLimitPolicyTest extends TestCase
         $answer = $this->talk($this->request('usman@hunario.com', 1), new PolicyServer($limiter));
 
         $this->assertStringStartsWith('action=451 4.3.0 ', $answer);
+    }
+
+    public function test_policy_service_still_answers_when_the_error_cannot_be_logged(): void
+    {
+        $limiter = $this->createMock(SendLimiter::class);
+        $limiter->method('attempt')->willThrowException(new RuntimeException('database down'));
+        $this->mock(ExceptionHandler::class)
+            ->shouldReceive('report')
+            ->andThrow(new RuntimeException('laravel.log could not be opened'));
+
+        $answer = $this->talk($this->request('usman@hunario.com', 1), new PolicyServer($limiter));
+
+        $this->assertSame("action=451 4.3.0 Could not check the sending limit. Please try again in a few minutes.\n\n", $answer);
     }
 
     public function test_panels_show_the_counted_emails(): void
