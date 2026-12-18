@@ -1,0 +1,319 @@
+@extends('layouts.user')
+
+@section('title', 'New campaign')
+
+@php
+    $currency = config('marketing.currency_symbol', '$');
+    $f = old('filters') ? app(\App\Services\Marketing\CampaignAudience::class)->filters(old('filters')) : $filters;
+    $checked = fn (string $key, string $value) => in_array($value, (array) ($f[$key] ?? []), true);
+    $previewBase = route('marketing.templates.index');
+@endphp
+
+@section('content')
+    <div class="page-header">
+        <div>
+            <h1>New campaign</h1>
+            <p>Pick the contacts with filters, choose the template and the mailbox, and the emails go out a few at a time.</p>
+        </div>
+        <a href="{{ route('marketing.campaigns.index') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Campaigns</a>
+    </div>
+
+    @if ($contactsTotal === 0)
+        <div class="alert alert-info">
+            You have no contacts yet. <a href="{{ route('marketing.contacts.import') }}">Import your contacts</a> first, then come back here.
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('marketing.campaigns.store') }}" id="campaign-form"
+          data-audience-url="{{ route('marketing.campaigns.audience') }}" data-preview-base="{{ $previewBase }}" novalidate>
+        @csrf
+
+        <div class="row g-4">
+            <div class="col-xl-7">
+                {{-- 1. Who --}}
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold"><span class="step-number">1</span> Who gets it</div>
+                    <div class="card-body">
+                        @error('filters')
+                            <div class="alert alert-danger py-2">{{ $message }}</div>
+                        @enderror
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="f-outreach">Emailed before?</label>
+                                <select id="f-outreach" name="filters[outreach]" class="form-select" data-filter>
+                                    @foreach (\App\Services\Marketing\CampaignAudience::OUTREACH as $value => $label)
+                                        <option value="{{ $value }}" @selected($f['outreach'] === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">Contacts who replied are kept apart unless you choose them.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="f-search">Search</label>
+                                <input id="f-search" type="search" name="filters[search]" value="{{ $f['search'] }}" class="form-control" placeholder="Web name, domain, email, notes" data-filter>
+                            </div>
+
+                            <div class="col-12">
+                                <div class="form-label mb-1">Niche</div>
+                                @if ($niches === [])
+                                    <div class="small text-body-secondary">No niches yet (the admin adds them; contacts get them on import or edit).</div>
+                                @else
+                                    <div class="filter-pills">
+                                        @foreach ($niches as $niche)
+                                            <label class="filter-pill">
+                                                <input type="checkbox" name="filters[niches][]" value="{{ $niche }}" @checked($checked('niches', $niche)) data-filter>
+                                                <span>{{ $niche }}</span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                    <div class="form-text">None ticked = every niche.</div>
+                                @endif
+                            </div>
+
+                            <div class="col-md-6">
+                                <div class="form-label mb-1">Type</div>
+                                <div class="filter-pills">
+                                    @foreach (\App\Models\Contact::POST_TYPES as $value => $label)
+                                        <label class="filter-pill">
+                                            <input type="checkbox" name="filters[post_types][]" value="{{ $value }}" @checked($checked('post_types', $value)) data-filter>
+                                            <span>{{ $label }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-label mb-1">Status</div>
+                                <div class="filter-pills">
+                                    @foreach (\App\Models\Contact::STATUSES as $status)
+                                        <label class="filter-pill">
+                                            <input type="checkbox" name="filters[statuses][]" value="{{ $status }}" @checked($checked('statuses', $status)) data-filter>
+                                            <span>{{ ucfirst($status) }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+
+                            <div class="col-md-4">
+                                <label class="form-label" for="f-price">Price</label>
+                                <select id="f-price" name="filters[price]" class="form-select" data-filter>
+                                    @foreach (\App\Services\Marketing\CampaignAudience::PRICE as $value => $label)
+                                        <option value="{{ $value }}" @selected($f['price'] === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-4" data-price-range>
+                                <label class="form-label" for="f-price-min">Price from ({{ $currency }})</label>
+                                <input id="f-price-min" type="number" min="0" step="1" name="filters[price_min]" value="{{ $f['price_min'] }}" class="form-control" data-filter>
+                            </div>
+                            <div class="col-6 col-md-4" data-price-range>
+                                <label class="form-label" for="f-price-max">Price up to ({{ $currency }})</label>
+                                <input id="f-price-max" type="number" min="0" step="1" name="filters[price_max]" value="{{ $f['price_max'] }}" class="form-control" data-filter>
+                            </div>
+
+                            <div class="col-6 col-md-4">
+                                <label class="form-label" for="f-traffic-min">Traffic from</label>
+                                <input id="f-traffic-min" type="number" min="0" name="filters[traffic_min]" value="{{ $f['traffic_min'] }}" class="form-control" placeholder="e.g. 1000" data-filter>
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label class="form-label" for="f-traffic-max">Traffic up to</label>
+                                <input id="f-traffic-max" type="number" min="0" name="filters[traffic_max]" value="{{ $f['traffic_max'] }}" class="form-control" data-filter>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="f-speed">Site speed from</label>
+                                <input id="f-speed" type="number" min="0" max="100" name="filters[speed_min]" value="{{ $f['speed_min'] }}" class="form-control" placeholder="0–100" data-filter>
+                            </div>
+
+                            @foreach ([['da', 'DA'], ['dr', 'DR']] as [$key, $label])
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label" for="f-{{ $key }}-min">{{ $label }} from</label>
+                                    <input id="f-{{ $key }}-min" type="number" min="0" max="100" name="filters[{{ $key }}_min]" value="{{ $f[$key.'_min'] }}" class="form-control" data-filter>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label" for="f-{{ $key }}-max">{{ $label }} up to</label>
+                                    <input id="f-{{ $key }}-max" type="number" min="0" max="100" name="filters[{{ $key }}_max]" value="{{ $f[$key.'_max'] }}" class="form-control" data-filter>
+                                </div>
+                            @endforeach
+
+                            <div class="col-6 col-md-4">
+                                <label class="form-label" for="f-spam">SS (spam score) up to</label>
+                                <input id="f-spam" type="number" min="0" max="100" name="filters[spam_max]" value="{{ $f['spam_max'] }}" class="form-control" placeholder="e.g. 10" data-filter>
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <label class="form-label" for="f-link">Link</label>
+                                <select id="f-link" name="filters[link_type]" class="form-select" data-filter>
+                                    <option value="">Dofollow or nofollow</option>
+                                    @foreach (\App\Models\Contact::LINK_TYPES as $type)
+                                        <option value="{{ $type }}" @selected($f['link_type'] === $type)>{{ ucfirst($type) }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="f-limit">At most</label>
+                                <div class="input-group">
+                                    <input id="f-limit" type="number" min="1" max="{{ \App\Models\Campaign::MAX_RECIPIENTS }}" name="filters[limit]" value="{{ $f['limit'] }}" class="form-control" placeholder="{{ \App\Models\Campaign::MAX_RECIPIENTS }}" data-filter>
+                                    <span class="input-group-text">contacts</span>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="f-order">Take first</label>
+                                <select id="f-order" name="filters[order]" class="form-select" data-filter>
+                                    @foreach (\App\Services\Marketing\CampaignAudience::ORDERS as $value => [, , $label])
+                                        <option value="{{ $value }}" @selected($f['order'] === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- 2. What and from --}}
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold"><span class="step-number">2</span> What and from which mailbox</div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label" for="c-name">Campaign name</label>
+                                <input id="c-name" type="text" name="name" maxlength="120" value="{{ old('name', 'Outreach '.now()->format('d M')) }}"
+                                       @class(['form-control', 'is-invalid' => $errors->has('name')]) required>
+                                @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                <div class="form-text">Only you see it.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="c-template">Template</label>
+                                @if ($templates->isEmpty())
+                                    <div class="alert alert-warning py-2 mb-0">No templates yet. <a href="{{ route('marketing.templates.create') }}">Write one</a> first.</div>
+                                @else
+                                    <select id="c-template" name="email_template_id" @class(['form-select', 'is-invalid' => $errors->has('email_template_id')]) required>
+                                        <option value="">Choose a template…</option>
+                                        @foreach ($templates as $template)
+                                            <option value="{{ $template->id }}" data-subject="{{ $template->subject }}" @selected((int) old('email_template_id', $chosenTemplate) === $template->id)>{{ $template->name }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('email_template_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                    <div class="form-text" id="template-subject"></div>
+                                    <a href="#" class="small d-none" id="template-preview" target="_blank" rel="noopener"><i class="bi bi-eye me-1"></i>Preview with the first contact</a>
+                                @endif
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="c-account">Send from</label>
+                                @if ($accounts->isEmpty())
+                                    <div class="alert alert-warning py-2 mb-0">None of your mailboxes can send email (disabled or SMTP off). Please ask the administrator.</div>
+                                @else
+                                    <select id="c-account" name="email_account_id" @class(['form-select', 'is-invalid' => $errors->has('email_account_id')]) required>
+                                        @foreach ($accounts as $account)
+                                            <option value="{{ $account->id }}" @selected((int) old('email_account_id') === $account->id)>{{ $account->email }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('email_account_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                    <div class="form-text">Replies come to this mailbox and are found automatically.</div>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- 3. How and when --}}
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold"><span class="step-number">3</span> How and when</div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="form-label mb-1">Contacts with several emails</div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="send_to" id="send-first" value="first" @checked(old('send_to', 'first') === 'first') data-filter>
+                                    <label class="form-check-label" for="send-first">Only the first email</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="send_to" id="send-all" value="all" @checked(old('send_to') === 'all') data-filter>
+                                    <label class="form-check-label" for="send-all">Every email of the contact</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="c-speed">Speed</label>
+                                <select id="c-speed" name="per_hour" @class(['form-select', 'is-invalid' => $errors->has('per_hour')])>
+                                    @foreach (\App\Models\Campaign::SPEEDS as $speed)
+                                        <option value="{{ $speed }}" @selected((int) old('per_hour', 20) === $speed)>{{ $speed }} emails an hour</option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">A new domain stays out of spam better at 10–30 an hour.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-label mb-1">Start</div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="when" id="when-now" value="now" @checked(old('when', 'now') === 'now')>
+                                    <label class="form-check-label" for="when-now">Now</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="when" id="when-later" value="later" @checked(old('when') === 'later')>
+                                    <label class="form-check-label" for="when-later">At a date and time</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6" id="schedule-box">
+                                <label class="form-label" for="c-at">Date and time</label>
+                                <input id="c-at" type="datetime-local" name="scheduled_at" value="{{ old('scheduled_at') }}"
+                                       @class(['form-control', 'is-invalid' => $errors->has('scheduled_at')])>
+                                @error('scheduled_at')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                <div class="form-text">Your time ({{ $timezone }}).</div>
+                            </div>
+                            <div class="col-12">
+                                <div class="small text-body-secondary">
+                                    <i class="bi bi-info-circle me-1"></i>
+                                    Your daily limit is {{ $dailyLimit }} emails (all your mailboxes together). When it is used up, the campaign waits and continues the next day.
+                                    Every email gets an unsubscribe link at the bottom; contacts who unsubscribe are never emailed again.
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input @class(['form-check-input', 'is-invalid' => $errors->has('confirm_consent')]) type="checkbox" name="confirm_consent" id="c-consent" value="1" @checked(old('confirm_consent'))>
+                                    <label class="form-check-label" for="c-consent">These are business contacts who may be emailed about this (for example, emails the site publishes for guest posts).</label>
+                                    @error('confirm_consent')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+                        <button type="submit" class="btn btn-primary" id="campaign-submit" @disabled($templates->isEmpty() || $accounts->isEmpty())>
+                            <i class="bi bi-send me-1"></i> <span>Start campaign</span>
+                        </button>
+                        <span class="small text-body-secondary" id="submit-note"></span>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Live result of the filters --}}
+            <div class="col-xl-5">
+                <div class="card audience-card">
+                    <div class="card-header fw-semibold d-flex align-items-center">
+                        <i class="bi bi-people me-2"></i> Matching contacts
+                        <span class="spinner-border spinner-border-sm ms-auto d-none" id="audience-loading" role="status" aria-label="Counting"></span>
+                    </div>
+                    <div class="card-body">
+                        <div class="audience-count" aria-live="polite">
+                            <span id="audience-count">{{ $matching }}</span>
+                            <small>contacts match</small>
+                        </div>
+                        <div class="small text-body-secondary" id="audience-detail"></div>
+                        <div class="alert alert-danger py-2 small mt-2 d-none" id="audience-error"></div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <thead>
+                                <tr><th>Website</th><th class="text-end">DA / DR</th><th class="text-end">Traffic</th><th class="text-end">Price</th></tr>
+                            </thead>
+                            <tbody id="audience-rows">
+                                <tr><td colspan="4" class="text-body-secondary">Loading…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="card-body border-top small text-body-secondary">
+                        Unsubscribed contacts, contacts without an email and contacts still waiting in another campaign are left out.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+@endsection
+
+@push('scripts')
+    <script src="{{ \App\Support\Asset::url('js/campaign-builder.js') }}"></script>
+@endpush

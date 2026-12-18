@@ -9,7 +9,6 @@ use App\Models\EmailLog;
 use App\Models\User;
 use App\Services\Dns\DnsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class AdminDashboardTest extends TestCase
@@ -91,26 +90,26 @@ class AdminDashboardTest extends TestCase
             ->assertSee('Pending work')
             ->assertSee('Reverse DNS (PTR) for the mail server')
             ->assertSee('set 187.77.138.214 to mail.hunario.com')
-            ->assertSee('Campaigns: send a template to chosen contacts')
-            ->assertSee('Two-factor login');
+            ->assertSee('Scheduler (cron) for campaign sending')
+            ->assertSee('Two-factor login')
+            ->assertDontSee('Campaigns: send a template to chosen contacts'); // built
 
-        $this->assertSame(8, count($response->viewData('pendingWork')));
+        $this->assertSame(6, count($response->viewData('pendingWork')));
     }
 
     public function test_finished_items_leave_the_list_by_themselves(): void
     {
         config(['mailserver.ip' => '187.77.138.214', 'mailserver.hostname' => 'mail.hunario.com']);
         $this->mock(DnsResolver::class)->shouldReceive('ptr')->once()->andReturn('mail.hunario.com');
-        Route::get('/campaigns-built', fn () => 'ok')->name('marketing.campaigns.create');
-        app('router')->getRoutes()->refreshNameLookups();
+        $this->artisan('campaigns:send')->assertSuccessful(); // the scheduler ran
 
         $admin = Admin::factory()->create();
         $response = $this->actingAs($admin, 'admin')->get('/admin')
             ->assertOk()
             ->assertDontSee('Reverse DNS (PTR) for the mail server')
-            ->assertDontSee('Campaigns: send a template to chosen contacts')
-            ->assertSee('Campaign reports: who got the email and who did not');
-        $this->assertSame(6, count($response->viewData('pendingWork')));
+            ->assertDontSee('Scheduler (cron) for campaign sending')
+            ->assertSee('Two-factor login');
+        $this->assertSame(4, count($response->viewData('pendingWork')));
 
         // The DNS answer is kept for a while: the second visit does not look it up again.
         $this->actingAs($admin, 'admin')->get('/admin')->assertOk();

@@ -277,6 +277,29 @@ class FakeMailStore implements MailStore
         ];
     }
 
+    public function recentHeaders(string $folder, \DateTimeInterface $since, int $limit = 500): array
+    {
+        $this->fail();
+        $rows = [];
+        foreach ($this->mail[$folder] ?? [] as $uid => $m) {
+            if ($m['date'] < $since) {
+                continue;
+            }
+            $rows[] = [
+                'uid' => $uid,
+                'fromEmail' => strtolower($m['fromEmail']),
+                'subject' => (string) $m['subject'],
+                'date' => $m['date'],
+                'messageId' => (string) $m['messageId'],
+                'inReplyTo' => array_values(array_filter([(string) $m['inReplyTo']])),
+                'references' => $m['references'],
+                'auto' => (bool) ($m['auto'] ?? false),
+            ];
+        }
+
+        return array_slice($rows, -$limit);
+    }
+
     public function close(): void {}
 
     // ----------------------------------------------------------------------

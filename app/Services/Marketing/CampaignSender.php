@@ -1,0 +1,285 @@
+<?php
+
+namespace App\Services\Marketing;
+
+use App\Models\Campaign;
+use App\Models\CampaignRecipient;
+use App\Models\EmailAccount;
+use App\Models\EmailTemplate;
+use App\Services\Mail\SendLimiter;
+use App\Services\Webmail\ComposedMail;
+use App\Services\Webmail\MailSender;
+use App\Services\Webmail\MailStore;
+use App\Services\Webmail\MailStoreFactory;
+use App\Services\Webmail\WebmailException;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Symfony\Component\Mime\Address;
+use Throwable;
+
+/**
+ * Sends the campaign emails that are due (run every minute by campaigns:send).
+ *
+ * Each campaign sends at its own speed (emails an hour), from its mailbox,
+ * through the same mail server path as the webmail: the mail server's answer
+ * decides whether an email counts as sent. The user's daily sending limit is
+ * respected; when it is used up, the campaign waits for the next day.
+ */
+class CampaignSender
+{
+    /** Waiting time after the mail server did not answer. */
+    private const RETRY_MINUTES = 5;
+
+    public function __construct(
+        private readonly MailSender $sender,
+        private readonly MailStoreFactory $stores,
+        private readonly TemplateRenderer $renderer,
+        private readonly SendLimiter $limiter,
+    ) {}
+
+    /**
+     * Sends what is due now, for at most $seconds.
+     *
+     * @return array{campaigns: int, sent: int, failed: int}
+     */
+    public function run(int $seconds = 50): array
+    {
+        $stats = ['campaigns' => 0, 'sent' => 0, 'failed' => 0];
+        $deadline = microtime(true) + $seconds;
+
+        $due = Campaign::query()
+            ->whereIn('status', [Campaign::STATUS_SCHEDULED, Campaign::STATUS_SENDING])
+            ->where(fn ($q) => $q->whereNull('scheduled_at')->orWhere('scheduled_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('next_send_at')->orWhere('next_send_at', '<=', now()))
+            ->orderByRaw('next_send_at is null desc')
+            ->orderBy('next_send_at')
+            ->limit(50)
+            ->get();
+
+        foreach ($due as $campaign) {
+            if (microtime(true) > $deadline) {
+                break;
+            }
+
+            try {
+                $result = $this->sendDue($campaign);
+            } catch (Throwable $e) {
+                // One broken campaign must not stop the others.
+                Log::error('Campaign sending failed.', ['campaign' => $campaign->id, 'error' => $e->getMessage()]);
+                $this->wait($campaign, 'Sending stopped for a moment because of an error. It is tried again in a few minutes.', now()->addMinutes(self::RETRY_MINUTES));
+
+                continue;
+            }
+
+            $stats['campaigns']++;
+            $stats['sent'] += $result['sent'];
+            $stats['failed'] += $result['failed'];
+        }
+
+        return $stats;
+    }
+
+    /**
+     * Sends this campaign's next emails (as many as its speed allows in a minute).
+     *
+     * @return array{sent: int, failed: int}
+     */
+    public function sendDue(Campaign $campaign): array
+    {
+        $done = ['sent' => 0, 'failed' => 0];
+        $campaign->loadMissing('user', 'emailAccount.domain');
+        $user = $campaign->user;
+        $account = $campaign->emailAccount;
+
+        if (! $campaign->recipients()->where('status', 'pending')->exists()) {
+            $this->complete($campaign);
+
+            return $done;
+        }
+
+        $stop = match (true) {
+            ! $user->canLogIn() => 'Your account cannot send email right now (disabled or expired).',
+            $account === null || $account->user_id !== $user->id => 'The mailbox of this campaign no longer exists. Cancel the campaign and make a new one.',
+            ! $account->is_active || ($account->domain !== null && ! $account->domain->is_active) => "The mailbox {$account->email} is disabled. The campaign continues when it is enabled again (Resume).",
+            ! $account->smtp_enabled => "Sending is turned off for {$account->email} (SMTP access). Please ask the administrator, then press Resume.",
+            (int) $user->daily_send_limit <= 0 => 'Sending email is turned off for your account. Please ask the administrator, then press Resume.',
+            default => null,
+        };
+        if ($stop !== null) {
+            $campaign->update(['status' => Campaign::STATUS_PAUSED, 'notice' => $stop]);
+
+            return $done;
+        }
+
+        $limit = (int) $user->daily_send_limit;
+        $left = $limit - $this->limiter->usedToday($user);
+        if ($left <= 0) {
+            $this->waitForTomorrow($campaign, $limit);
+
+            return $done;
+        }
+
+        $batch = min($left, max(1, intdiv($campaign->per_hour, 60)));
+
+        try {
+            $store = $this->stores->open($account);
+        } catch (WebmailException $e) {
+            $this->wait($campaign, 'The mail server did not answer: '.$e->getMessage().' Trying again in '.self::RETRY_MINUTES.' minutes.', now()->addMinutes(self::RETRY_MINUTES));
+
+            return $done;
+        }
+
+        $campaign->forceFill([
+            'status' => Campaign::STATUS_SENDING,
+            'started_at' => $campaign->started_at ?? now(),
+        ]);
+
+        try {
+            $recipients = $campaign->recipients()->where('status', 'pending')->with('contact')->orderBy('id')->limit($batch)->get();
+
+            foreach ($recipients as $recipient) {
+                $outcome = $this->sendOne($campaign, $recipient, $account, $store);
+
+                if ($outcome === 'sent') {
+                    $done['sent']++;
+                } elseif ($outcome === 'failed') {
+                    $done['failed']++;
+                } elseif ($outcome === 'limit') {
+                    $this->waitForTomorrow($campaign, $limit);
+
+                    return $done;
+                } elseif ($outcome === 'server') {
+                    $this->wait($campaign, 'The mail server did not take the last email: '.$recipient->error.' Trying again in '.self::RETRY_MINUTES.' minutes.', now()->addMinutes(self::RETRY_MINUTES));
+
+                    return $done;
+                }
+            }
+        } finally {
+            $store->close();
+        }
+
+        if (! $campaign->recipients()->where('status', 'pending')->exists()) {
+            $this->complete($campaign);
+
+            return $done;
+        }
+
+        // The next emails after the chosen pause (a few seconds early, so the
+        // every-minute run does not skip a minute).
+        $campaign->forceFill([
+            'notice' => null,
+            'next_send_at' => now()->addSeconds(max(55, $campaign->interval() * $batch - 5)),
+        ])->save();
+
+        return $done;
+    }
+
+    /**
+     * The email for one recipient, filled in from the contact.
+     */
+    public function compose(Campaign $campaign, CampaignRecipient $recipient, EmailAccount $account): ComposedMail
+    {
+        $contact = $recipient->contact;
+        $template = new EmailTemplate(['subject' => $campaign->subject, 'body' => $campaign->body]);
+        $rendered = $this->renderer->render($template, $contact, $campaign->user);
+
+        $unsubscribe = route('marketing.unsubscribe', $recipient->token);
+        $html = $rendered['html']
+            .'<p style="margin-top:28px;font-size:12px;color:#888888;">If you would rather not get emails from me, '
+            .'<a href="'.e($unsubscribe).'" style="color:#888888;">unsubscribe here</a>.</p>';
+
+        $name = trim((string) $contact?->contact_name);
+
+        return new ComposedMail(
+            from: $account,
+            to: [new Address($recipient->email, $name !== '' ? Str::limit($name, 60, '') : '')],
+            cc: [],
+            bcc: [],
+            subject: trim(preg_replace('/\s+/', ' ', $rendered['subject']) ?? $rendered['subject']),
+            html: $html,
+            headers: [
+                'List-Unsubscribe' => '<'.$unsubscribe.'>',
+                'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
+            ],
+        );
+    }
+
+    /**
+     * @return string sent | failed | skipped | limit | server
+     */
+    private function sendOne(Campaign $campaign, CampaignRecipient $recipient, EmailAccount $account, MailStore $store): string
+    {
+        $contact = $recipient->contact;
+
+        if ($contact === null) {
+            $recipient->update(['status' => 'cancelled', 'error' => 'The contact was deleted before this email was sent.']);
+
+            return 'skipped';
+        }
+        if ($contact->unsubscribed_at !== null) {
+            $recipient->update(['status' => 'unsubscribed', 'unsubscribed_at' => $contact->unsubscribed_at, 'error' => 'Unsubscribed before this email was sent.']);
+
+            return 'skipped';
+        }
+
+        $recipient->attempts++;
+
+        try {
+            $result = $this->sender->send($this->compose($campaign, $recipient, $account), $store);
+        } catch (WebmailException $e) {
+            $message = $e->getMessage();
+
+            if (str_contains(strtolower($message), 'sending limit') || str_contains($message, "of today's")) {
+                $recipient->attempts--;
+                $recipient->save();
+
+                return 'limit';
+            }
+
+            // The mail server was not reachable: try again later, a few times.
+            if (str_contains($message, 'did not answer') || str_contains($message, 'did not confirm') || str_contains($message, 'refused the webmail login')) {
+                $recipient->fill(['error' => Str::limit($message, 290)]);
+                if ($recipient->attempts >= CampaignRecipient::MAX_ATTEMPTS) {
+                    $recipient->status = 'failed';
+                }
+                $recipient->save();
+
+                return $recipient->status === 'failed' ? 'failed' : 'server';
+            }
+
+            // The mail server refused this address or email.
+            $recipient->fill(['status' => 'failed', 'error' => Str::limit($message, 290)])->save();
+
+            return 'failed';
+        }
+
+        $recipient->fill([
+            'status' => 'sent',
+            'message_id' => Str::limit($result->messageId, 250, ''),
+            'sent_at' => now(),
+            'error' => $result->warning !== null ? Str::limit($result->warning, 290) : null,
+        ])->save();
+
+        return 'sent';
+    }
+
+    private function complete(Campaign $campaign): void
+    {
+        $campaign->forceFill([
+            'status' => Campaign::STATUS_COMPLETED,
+            'completed_at' => now(),
+            'next_send_at' => null,
+            'notice' => null,
+        ])->save();
+    }
+
+    private function wait(Campaign $campaign, string $notice, \DateTimeInterface $until): void
+    {
+        $campaign->forceFill(['notice' => Str::limit($notice, 290), 'next_send_at' => $until])->save();
+    }
+
+    private function waitForTomorrow(Campaign $campaign, int $limit): void
+    {
+        $this->wait($campaign, "Your daily sending limit of {$limit} emails is used up. Sending continues tomorrow.", today()->addDay()->addMinutes(2));
+    }
+}

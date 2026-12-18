@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Admin\ImpersonationController;
+use App\Http\Controllers\UnsubscribeController;
 use App\Http\Controllers\User\Auth\LoginController;
 use App\Http\Controllers\User\ComposeController;
 use App\Http\Controllers\User\DashboardController;
 use App\Http\Controllers\User\EmailAccountController;
+use App\Http\Controllers\User\Marketing\CampaignController;
 use App\Http\Controllers\User\Marketing\ContactController;
 use App\Http\Controllers\User\Marketing\ContactImportController;
 use App\Http\Controllers\User\Marketing\EmailTemplateController;
@@ -13,6 +15,7 @@ use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\StorageController;
 use App\Http\Controllers\User\WebmailController;
 use App\Http\Controllers\User\WebmailFolderController;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -69,10 +72,21 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/contacts/import', [ContactImportController::class, 'create'])->name('contacts.import');
         Route::post('/contacts/import', [ContactImportController::class, 'store'])
             ->middleware('throttle:10,1')->name('contacts.import.store');
-        Route::get('/contacts/sample.csv', [ContactImportController::class, 'sample'])->name('contacts.sample');
+        Route::get('/contacts/sample.xlsx', [ContactImportController::class, 'sample'])->name('contacts.sample');
+        Route::get('/contacts/sample.csv', [ContactImportController::class, 'sampleCsv'])->name('contacts.sample-csv');
         Route::get('/contacts/{contact}/edit', [ContactController::class, 'edit'])->whereNumber('contact')->name('contacts.edit');
         Route::put('/contacts/{contact}', [ContactController::class, 'update'])->whereNumber('contact')->name('contacts.update');
         Route::delete('/contacts/{contact}', [ContactController::class, 'destroy'])->whereNumber('contact')->name('contacts.destroy');
+
+        Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
+        Route::get('/campaigns/create', [CampaignController::class, 'create'])->name('campaigns.create');
+        Route::get('/campaigns/audience', [CampaignController::class, 'audience'])
+            ->middleware('throttle:60,1')->name('campaigns.audience');
+        Route::post('/campaigns', [CampaignController::class, 'store'])->middleware('throttle:10,1')->name('campaigns.store');
+        Route::get('/campaigns/{campaign}', [CampaignController::class, 'report'])->whereNumber('campaign')->name('campaigns.report');
+        Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->whereNumber('campaign')->name('campaigns.pause');
+        Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->whereNumber('campaign')->name('campaigns.resume');
+        Route::post('/campaigns/{campaign}/cancel', [CampaignController::class, 'cancel'])->whereNumber('campaign')->name('campaigns.cancel');
 
         Route::get('/templates', [EmailTemplateController::class, 'index'])->name('templates.index');
         Route::get('/templates/create', [EmailTemplateController::class, 'create'])->name('templates.create');
@@ -89,3 +103,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::put('/profile/settings', [ProfileController::class, 'updateSettings'])->name('profile.settings');
     Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])->name('profile.theme');
 });
+
+// Unsubscribe link of campaign emails (no login). The POST also takes the
+// one-click request of mail programs, which carries no CSRF token; the
+// 40-character token is the secret.
+Route::get('/unsubscribe/{token}', [UnsubscribeController::class, 'show'])
+    ->middleware('throttle:30,1')->name('marketing.unsubscribe');
+Route::post('/unsubscribe/{token}', [UnsubscribeController::class, 'store'])
+    ->middleware('throttle:30,1')->withoutMiddleware(ValidateCsrfToken::class)->name('marketing.unsubscribe.store');

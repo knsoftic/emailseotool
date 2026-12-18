@@ -7,50 +7,77 @@
 
 <div class="row g-3">
     <div class="col-lg-6">
-        <label for="website" class="form-label">Website <span class="text-danger">*</span></label>
+        <label for="website" class="form-label">Web link <span class="text-danger">*</span></label>
         <input id="website" type="text" name="website" value="{{ old('website', $contact->website) }}" placeholder="example.com or https://example.com/blog"
                @class(['form-control', 'is-invalid' => $errors->has('website')]) required maxlength="255" autocomplete="off" autofocus>
         @error('website') <div class="invalid-feedback">{{ $message }}</div> @enderror
     </div>
     <div class="col-lg-6">
-        <label for="contact_name" class="form-label">Contact name</label>
-        <input id="contact_name" type="text" name="contact_name" value="{{ old('contact_name', $contact->contact_name) }}" placeholder="Sara Khan"
-               @class(['form-control', 'is-invalid' => $errors->has('contact_name')]) maxlength="120">
-        @error('contact_name') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        <label for="site_name" class="form-label">Web name</label>
+        <input id="site_name" type="text" name="site_name" value="{{ old('site_name', $contact->site_name) }}" placeholder="Tech Today"
+               @class(['form-control', 'is-invalid' => $errors->has('site_name')]) maxlength="120" autocomplete="off">
+        @error('site_name')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @else
+            <div class="form-text">The site's own name. Empty: the domain is shown.</div>
+        @enderror
     </div>
 
-    <div class="col-12">
+    <div class="col-lg-8">
         <label for="emails" class="form-label">Emails</label>
-        <textarea id="emails" name="emails" rows="3" placeholder="editor@example.com&#10;ads@example.com"
+        <textarea id="emails" name="emails" rows="3" placeholder="editor@example.com&#10;ads@example.com&#10;owner@example.com"
                   @class(['form-control', 'is-invalid' => $errors->has('emails')])>{{ $emailsValue }}</textarea>
         @error('emails')
             <div class="invalid-feedback">{{ $message }}</div>
         @else
-            <div class="form-text">One or more emails (up to {{ \App\Models\Contact::MAX_EMAILS }}): one per line, or separated by commas.</div>
+            <div class="form-text">Add as many as the site has (up to {{ \App\Models\Contact::MAX_EMAILS }}): one per line, or separated by commas.</div>
+        @enderror
+    </div>
+    <div class="col-lg-4">
+        <label for="contact_name" class="form-label">Contact name</label>
+        <input id="contact_name" type="text" name="contact_name" value="{{ old('contact_name', $contact->contact_name) }}" placeholder="Sara Khan"
+               @class(['form-control', 'is-invalid' => $errors->has('contact_name')]) maxlength="120">
+        @error('contact_name')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @else
+            <div class="form-text">Used for <code>@{{name}}</code> in templates.</div>
         @enderror
     </div>
 
     <div class="col-md-6">
-        <label for="category" class="form-label">Category</label>
-        <input id="category" type="text" name="category" value="{{ old('category', $contact->category) }}" list="category-list" placeholder="Technology"
-               @class(['form-control', 'is-invalid' => $errors->has('category')]) maxlength="80" autocomplete="off">
-        <datalist id="category-list">
-            @foreach ($categories as $category)
-                <option value="{{ $category }}"></option>
+        <label for="post_type" class="form-label">Type</label>
+        <select id="post_type" name="post_type" @class(['form-select', 'is-invalid' => $errors->has('post_type')])>
+            <option value="">Not known</option>
+            @foreach (\App\Models\Contact::POST_TYPES as $value => $label)
+                <option value="{{ $value }}" @selected(old('post_type', $contact->post_type) === $value)>{{ $label }}</option>
             @endforeach
-        </datalist>
-        @error('category') <div class="invalid-feedback">{{ $message }}</div> @enderror
+        </select>
+        @error('post_type')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @else
+            <div class="form-text">What the site sells: a guest post, a link in an existing post, or both.</div>
+        @enderror
     </div>
     <div class="col-md-6">
+        @php
+            $currentNiche = old('niche', $contact->niche);
+            $oldNiche = $contact->niche !== null && ! in_array($contact->niche, $niches, true) ? $contact->niche : null;
+        @endphp
         <label for="niche" class="form-label">Niche</label>
-        <input id="niche" type="text" name="niche" value="{{ old('niche', $contact->niche) }}" list="niche-list" placeholder="SEO"
-               @class(['form-control', 'is-invalid' => $errors->has('niche')]) maxlength="80" autocomplete="off">
-        <datalist id="niche-list">
+        <select id="niche" name="niche" @class(['form-select', 'is-invalid' => $errors->has('niche')])>
+            <option value="">Not set</option>
             @foreach ($niches as $niche)
-                <option value="{{ $niche }}"></option>
+                <option value="{{ $niche }}" @selected($currentNiche === $niche)>{{ $niche }}</option>
             @endforeach
-        </datalist>
-        @error('niche') <div class="invalid-feedback">{{ $message }}</div> @enderror
+            @if ($oldNiche)
+                <option value="{{ $oldNiche }}" @selected($currentNiche === $oldNiche)>{{ $oldNiche }} (no longer in the list)</option>
+            @endif
+        </select>
+        @error('niche')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @else
+            <div class="form-text">{{ $niches === [] ? 'No niches yet: your admin adds them.' : 'The niche list is kept by your admin.' }}</div>
+        @enderror
     </div>
 
     @foreach ([

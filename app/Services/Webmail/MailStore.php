@@ -73,5 +73,15 @@ interface MailStore
     /** @return array{unseen: int, uidnext: int, latest: ?MessageSummary} new-mail check of the Inbox */
     public function inboxStatus(): array;
 
+    /**
+     * Headers of the messages that arrived in a folder since a day (the newest
+     * $limit), for finding answers to emails that were sent: uid, fromEmail,
+     * subject, date, messageId, inReplyTo and references (ids without < >),
+     * auto (an automatic answer such as an out-of-office message).
+     *
+     * @return list<array{uid: int, fromEmail: string, subject: string, date: ?\DateTimeInterface, messageId: string, inReplyTo: list<string>, references: list<string>, auto: bool}>
+     */
+    public function recentHeaders(string $folder, \DateTimeInterface $since, int $limit = 500): array;
+
     public function close(): void;
 }

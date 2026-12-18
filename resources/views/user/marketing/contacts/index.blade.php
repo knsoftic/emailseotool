@@ -30,7 +30,7 @@
         <div class="card">
             <div class="empty-state">
                 <i class="bi bi-person-lines-fill"></i>
-                <div class="mb-3">No contacts yet. Add websites one by one, or import many at once from a CSV file or Excel.</div>
+                <div class="mb-3">No contacts yet. Add websites one by one, or fill in the sample Excel sheet and import many at once.</div>
                 <div class="d-flex justify-content-center flex-wrap gap-2">
                     <a href="{{ route('marketing.contacts.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i> Add contact</a>
                     <a href="{{ route('marketing.contacts.import') }}" class="btn btn-outline-secondary"><i class="bi bi-upload me-1"></i> Import</a>
@@ -61,14 +61,14 @@
                         <div class="col-md-4 col-xl-3">
                             <div class="input-group">
                                 <span class="input-group-text"><i class="bi bi-search"></i></span>
-                                <input type="search" name="search" value="{{ $filters['search'] }}" class="form-control" placeholder="Website, email or name" aria-label="Search">
+                                <input type="search" name="search" value="{{ $filters['search'] }}" class="form-control" placeholder="Web name, link, email" aria-label="Search">
                             </div>
                         </div>
                         <div class="col-6 col-md-3 col-xl-2">
-                            <select name="category" class="form-select" aria-label="Category">
-                                <option value="">All categories</option>
-                                @foreach ($categories as $category)
-                                    <option value="{{ $category }}" @selected($filters['category'] === $category)>{{ $category }}</option>
+                            <select name="post_type" class="form-select" aria-label="Type">
+                                <option value="">All types</option>
+                                @foreach (\App\Models\Contact::POST_TYPES as $value => $label)
+                                    <option value="{{ $value }}" @selected($filters['post_type'] === $value)>{{ $label }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -166,7 +166,7 @@
                                 <input type="checkbox" class="form-check-input" data-select-all aria-label="Select all on this page">
                             </th>
                             <th>Website</th>
-                            <th>Category / niche</th>
+                            <th>Niche / type</th>
                             <th class="text-center" title="Domain Authority (Moz)">DA</th>
                             <th class="text-center" title="Domain Rating (Ahrefs)">DR</th>
                             <th class="text-center" title="Spam Score (Moz)">SS</th>
@@ -186,8 +186,11 @@
                                 </td>
                                 <td class="contact-site">
                                     <a href="{{ $contact->website }}" target="_blank" rel="noopener noreferrer nofollow" class="fw-semibold text-decoration-none text-break">
-                                        {{ $contact->domain }}<i class="bi bi-box-arrow-up-right small ms-1 text-body-secondary"></i>
+                                        {{ $contact->displayName() }}<i class="bi bi-box-arrow-up-right small ms-1 text-body-secondary"></i>
                                     </a>
+                                    @if ($contact->site_name)
+                                        <div class="small text-body-secondary text-break">{{ $contact->domain }}</div>
+                                    @endif
                                     <div class="small text-body-secondary text-break">
                                         @if ($contact->emails)
                                             {{ $contact->emails[0] }}
@@ -203,13 +206,13 @@
                                     @endif
                                 </td>
                                 <td>
-                                    @if ($contact->category)
-                                        <a href="{{ $filterUrl('category', $contact->category) }}" class="badge rounded-pill bg-body-tertiary text-body border text-decoration-none" title="Show only {{ $contact->category }}">{{ $contact->category }}</a>
-                                    @endif
                                     @if ($contact->niche)
                                         <a href="{{ $filterUrl('niche', $contact->niche) }}" class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle text-decoration-none" title="Show only {{ $contact->niche }}">{{ $contact->niche }}</a>
                                     @endif
-                                    @if (! $contact->category && ! $contact->niche)
+                                    @if ($contact->post_type)
+                                        <a href="{{ $filterUrl('post_type', $contact->post_type) }}" class="d-block small text-body-secondary text-decoration-none mt-1" title="Show only {{ $contact->postTypeLabel() }}">{{ $contact->postTypeLabel() }}</a>
+                                    @endif
+                                    @if (! $contact->niche && ! $contact->post_type)
                                         <span class="text-body-secondary">—</span>
                                     @endif
                                 </td>

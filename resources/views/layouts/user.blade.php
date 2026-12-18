@@ -48,6 +48,9 @@
                     <a href="{{ route('marketing.templates.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('marketing.templates.*')])>
                         <i class="bi bi-file-earmark-richtext"></i> Templates
                     </a>
+                    <a href="{{ route('marketing.campaigns.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('marketing.campaigns.*')])>
+                        <i class="bi bi-send"></i> Campaigns
+                    </a>
 
                     <div class="sidebar-label">Account</div>
                     <a href="{{ route('profile.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('profile.*')])>

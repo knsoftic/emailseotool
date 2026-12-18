@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\DomainController;
 use App\Http\Controllers\Admin\EmailAccountController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\MailServerController;
+use App\Http\Controllers\Admin\NicheController;
 use App\Http\Controllers\Admin\PasswordController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserMarketingController;
@@ -36,6 +37,7 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
 
     // Student activity and each student's outreach data (read-only)
     Route::get('activity', ActivityController::class)->name('activity.index');
+    Route::resource('niches', NicheController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::get('users/{user}/contacts', [UserMarketingController::class, 'contacts'])->name('users.contacts');
     Route::get('users/{user}/templates', [UserMarketingController::class, 'templates'])->name('users.templates');
     Route::get('users/{user}/templates/{template}', [UserMarketingController::class, 'template'])

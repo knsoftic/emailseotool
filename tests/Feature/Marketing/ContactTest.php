@@ -3,6 +3,7 @@
 namespace Tests\Feature\Marketing;
 
 use App\Models\Contact;
+use App\Models\Niche;
 use App\Models\User;
 use App\Services\Marketing\ContactData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,6 +21,7 @@ class ContactTest extends TestCase
         parent::setUp();
 
         $this->user = User::factory()->create();
+        Niche::create(['name' => 'SEO']);
     }
 
     private function form(array $overrides = []): array
@@ -27,9 +29,10 @@ class ContactTest extends TestCase
         return array_merge([
             'website' => 'https://www.Example-Blog.com/write-for-us',
             'emails' => "Editor@Example-Blog.com, ads@example-blog.com\nads@example-blog.com",
+            'site_name' => 'Example Blog',
             'contact_name' => 'Sara Khan',
-            'category' => 'Technology',
-            'niche' => 'SEO',
+            'niche' => 'seo',
+            'post_type' => 'guest_post',
             'da' => 45,
             'dr' => 52,
             'spam_score' => 3,
@@ -63,8 +66,11 @@ class ContactTest extends TestCase
         $this->assertSame(['editor@example-blog.com', 'ads@example-blog.com'], $contact->emails);
         $this->assertSame('120.50', $contact->price);
         $this->assertSame('hot', $contact->status);
+        $this->assertSame(['Example Blog', 'SEO', 'guest_post'], [$contact->site_name, $contact->niche, $contact->post_type]);
 
         $this->get(route('marketing.contacts.index'))->assertOk()
+            ->assertSee('Example Blog')
+            ->assertSee('Guest post')
             ->assertSee('example-blog.com')
             ->assertSee('editor@example-blog.com')
             ->assertSee('$120.5');
@@ -137,14 +143,14 @@ class ContactTest extends TestCase
     public function test_filters_and_status_counts(): void
     {
         $make = fn (string $domain, array $values) => Contact::factory()->for($this->user)->create(['domain' => $domain, 'website' => "https://{$domain}"] + $values);
-        $make('cheap-tech.com', ['category' => 'Technology', 'niche' => 'SEO', 'price' => 40, 'da' => 20, 'status' => 'hot', 'link_type' => 'dofollow', 'spam_score' => 2]);
-        $make('pricey-tech.com', ['category' => 'Technology', 'niche' => 'AI', 'price' => 300, 'da' => 70, 'status' => 'cold', 'link_type' => 'nofollow', 'spam_score' => 5]);
-        $make('food-site.com', ['category' => 'Food', 'niche' => 'Recipes', 'price' => 80, 'da' => 35, 'status' => 'warm', 'emails' => [], 'spam_score' => 40]);
+        $make('cheap-tech.com', ['post_type' => 'guest_post', 'niche' => 'SEO', 'price' => 40, 'da' => 20, 'status' => 'hot', 'link_type' => 'dofollow', 'spam_score' => 2]);
+        $make('pricey-tech.com', ['post_type' => 'both', 'niche' => 'AI', 'price' => 300, 'da' => 70, 'status' => 'cold', 'link_type' => 'nofollow', 'spam_score' => 5]);
+        $make('food-site.com', ['post_type' => 'link_insertion', 'niche' => 'Recipes', 'price' => 80, 'da' => 35, 'status' => 'warm', 'emails' => [], 'spam_score' => 40]);
 
         $this->actingAs($this->user);
         $see = fn (array $query) => $this->get(route('marketing.contacts.index', $query))->assertOk();
 
-        $see(['category' => 'Technology'])->assertSee('cheap-tech.com')->assertSee('pricey-tech.com')->assertDontSee('food-site.com');
+        $see(['post_type' => 'link_insertion'])->assertSee('food-site.com')->assertDontSee('cheap-tech.com')->assertDontSee('pricey-tech.com');
         $see(['niche' => 'AI'])->assertSee('pricey-tech.com')->assertDontSee('cheap-tech.com');
         $see(['status' => 'hot'])->assertSee('cheap-tech.com')->assertDontSee('pricey-tech.com');
         $see(['price_min' => 50, 'price_max' => 100])->assertSee('food-site.com')->assertDontSee('cheap-tech.com')->assertDontSee('pricey-tech.com');
@@ -158,7 +164,7 @@ class ContactTest extends TestCase
         $see(['sort' => 'price_desc'])->assertSeeInOrder(['pricey-tech.com', 'food-site.com', 'cheap-tech.com']);
 
         // Status chips count with the other filters applied.
-        $response = $see(['category' => 'Technology']);
+        $response = $see(['spam_max' => 10]);
         $this->assertSame(1, $response->viewData('counts')['hot']);
         $this->assertSame(1, $response->viewData('counts')['cold']);
         $this->assertArrayNotHasKey('warm', $response->viewData('counts')->all());
@@ -244,7 +250,7 @@ class ContactTest extends TestCase
         $this->actingAs($this->user);
 
         $this->post(route('marketing.contacts.import.store'), ['rows' => "email,DA\na@b.com,4"])
-            ->assertSessionHas('error', 'No "website" column found. The first row must hold the column names, one of them "website" (or "url" / "domain").');
+            ->assertSessionHas('error', 'No "Web Link" column found. The first row must hold the column names, one of them "Web Link" (or "website" / "url" / "domain"). Download the sample sheet to see how.');
         $this->post(route('marketing.contacts.import.store'), [])->assertSessionHasErrors('file');
         $this->post(route('marketing.contacts.import.store'), ['file' => UploadedFile::fake()->image('photo.png')])
             ->assertSessionHasErrors('file');
@@ -252,16 +258,18 @@ class ContactTest extends TestCase
         $this->assertSame(0, Contact::count());
     }
 
-    public function test_sample_file_downloads_and_imports(): void
+    public function test_sample_csv_downloads_and_its_example_rows_are_skipped(): void
     {
         $this->actingAs($this->user);
 
-        $response = $this->get(route('marketing.contacts.sample'))->assertOk()
+        $response = $this->get(route('marketing.contacts.sample-csv'))->assertOk()
             ->assertHeader('Content-Disposition', 'attachment; filename="contacts-sample.csv"');
+        $this->assertStringStartsWith("\xEF\xBB\xBF\"Web Name\",\"Web Link\",Type,DA,DR,SS,Price,Traffic", $response->getContent());
 
         $this->post(route('marketing.contacts.import.store'), ['rows' => $response->getContent()])
-            ->assertSessionHas('success', 'Import finished: 2 added.');
-        $this->assertSame(['ads@example-food.com', 'info@example-food.com'], collect($this->user->contacts()->where('domain', 'example-food.com')->sole()->emails)->sort()->values()->all());
+            ->assertSessionHas('error', 'Import finished: 3 skipped.');
+        $this->assertContains('3 example rows from the sample sheet (example.com) skipped: put your own websites in their place.', session('import_messages'));
+        $this->assertSame(0, Contact::count());
     }
 
     public function test_contact_data_parsing(): void

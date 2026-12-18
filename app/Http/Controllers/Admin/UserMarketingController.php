@@ -31,7 +31,7 @@ class UserMarketingController extends Controller
                 $like = '%'.addcslashes(mb_strtolower($search), '\\%_').'%';
                 $query->where(fn ($q) => $q->where('domain', 'like', $like)
                     ->orWhereRaw('LOWER(emails) like ?', [$like])
-                    ->orWhere('category', 'like', $like)
+                    ->orWhere('site_name', 'like', $like)
                     ->orWhere('niche', 'like', $like));
             })
             ->when($request->query('status'), fn ($query, $status) => $query->where('status', $status))

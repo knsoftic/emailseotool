@@ -873,3 +873,112 @@ body {
 .speed-good { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); border-color: var(--bs-success-border-subtle); }
 .speed-ok { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); border-color: var(--bs-warning-border-subtle); }
 .speed-poor { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); border-color: var(--bs-danger-border-subtle); }
+
+/* Contacts import: the three steps above the form */
+.import-steps { border-left: 4px solid var(--bs-primary); }
+.import-steps-list { padding-left: 1.2rem; }
+.import-steps-list li { padding: .15rem 0; }
+.import-steps-list li::marker { font-weight: 600; color: var(--bs-primary); }
+
+/* ---------- Campaigns ---------- */
+.step-number {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-right: .35rem;
+    border-radius: 50%;
+    background: var(--bs-primary);
+    color: #fff;
+    font-size: .8rem;
+}
+
+.filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+}
+
+.filter-pill {
+    position: relative;
+    cursor: pointer;
+    margin: 0;
+}
+
+.filter-pill input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.filter-pill span {
+    display: inline-block;
+    padding: .3rem .8rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    font-size: .85rem;
+    background: var(--bs-body-bg);
+    transition: background-color .15s, border-color .15s, color .15s;
+}
+
+.filter-pill:hover span {
+    border-color: var(--bs-primary);
+}
+
+.filter-pill input:checked + span {
+    background: var(--bs-primary);
+    border-color: var(--bs-primary);
+    color: #fff;
+}
+
+.filter-pill input:focus-visible + span {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 2px;
+}
+
+@media (min-width: 1200px) {
+    .audience-card {
+        position: sticky;
+        top: 1rem;
+    }
+}
+
+.audience-count {
+    display: flex;
+    align-items: baseline;
+    gap: .5rem;
+}
+
+.audience-count span {
+    font-size: 2.4rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.audience-count small {
+    color: var(--bs-secondary-color);
+}
+
+.campaign-tile {
+    padding: 1rem;
+    gap: .75rem;
+}
+
+.campaign-tile .stat-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 1.15rem;
+}
+
+.campaign-tile.active {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 1px var(--bs-primary);
+}
+
+.audience-card .table > :not(caption) > * > * {
+    padding: .45rem .6rem;
+}
+
+.audience-card .table > :not(caption) > * > *:first-child {
+    padding-left: 1rem;
+}

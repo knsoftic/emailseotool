@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User\Marketing;
 
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
+use App\Models\Niche;
 use App\Models\User;
 use App\Services\Marketing\ContactData;
 use App\Support\Activity;
@@ -56,7 +57,6 @@ class ContactController extends Controller
             'filters' => $filters,
             'counts' => $counts,
             'total' => $user->contacts()->count(),
-            'categories' => $this->distinct($user, 'category'),
             'niches' => $this->distinct($user, 'niche'),
             'filtering' => collect($filters)->except(['sort', 'status'])->filter(fn ($v) => $v !== null && $v !== '')->isNotEmpty(),
         ]);
@@ -155,7 +155,7 @@ class ContactController extends Controller
         return [
             'search' => mb_substr(trim((string) $request->query('search')), 0, 100),
             'status' => in_array($request->query('status'), Contact::STATUSES, true) ? $request->query('status') : null,
-            'category' => mb_substr(trim((string) $request->query('category')), 0, 80) ?: null,
+            'post_type' => array_key_exists((string) $request->query('post_type'), Contact::POST_TYPES) ? $request->query('post_type') : null,
             'niche' => mb_substr(trim((string) $request->query('niche')), 0, 80) ?: null,
             'link_type' => in_array($request->query('link_type'), Contact::LINK_TYPES, true) ? $request->query('link_type') : null,
             'price_min' => $price('price_min'),
@@ -183,10 +183,11 @@ class ContactController extends Controller
             ->when($f['search'], fn ($q, $s) => $q->where(fn ($w) => $w
                 ->where('domain', 'like', $like($s))
                 ->orWhere('website', 'like', $like($s))
+                ->orWhere('site_name', 'like', $like($s))
                 ->orWhere('emails', 'like', $like(strtolower($s)))
                 ->orWhere('contact_name', 'like', $like($s))
                 ->orWhere('notes', 'like', $like($s))))
-            ->when($f['category'], fn ($q, $v) => $q->where('category', $v))
+            ->when($f['post_type'], fn ($q, $v) => $q->where('post_type', $v))
             ->when($f['niche'], fn ($q, $v) => $q->where('niche', $v))
             ->when($f['link_type'], fn ($q, $v) => $q->where('link_type', $v))
             ->when($f['price_min'] !== null, fn ($q) => $q->where('price', '>=', $f['price_min']))
@@ -212,8 +213,7 @@ class ContactController extends Controller
     {
         return [
             'contact' => $contact,
-            'categories' => $this->distinct($user, 'category'),
-            'niches' => $this->distinct($user, 'niche'),
+            'niches' => Niche::names(),
             'back' => $this->backUrl(request()),
         ];
     }
@@ -227,10 +227,11 @@ class ContactController extends Controller
 
         $data = $request->validate([
             'website' => ['required', 'string', 'max:255'],
+            'site_name' => ['nullable', 'string', 'max:120'],
             'emails' => ['nullable', 'string', 'max:5000'],
             'contact_name' => ['nullable', 'string', 'max:120'],
-            'category' => ['nullable', 'string', 'max:80'],
             'niche' => ['nullable', 'string', 'max:80'],
+            'post_type' => ['nullable', Rule::in(array_keys(Contact::POST_TYPES))],
             'da' => $score,
             'dr' => $score,
             'spam_score' => $score,
@@ -247,8 +248,17 @@ class ContactController extends Controller
         $site = ContactData::website($data['website']);
         $emails = ContactData::emails($data['emails'] ?? '');
 
+        // A niche from the admin's list; a contact keeps the one it has even if the admin removed it.
+        $niche = ContactData::label($data['niche'] ?? null);
+        $listed = Niche::match($niche);
+        $keepsOld = $niche !== null && $contact !== null && $niche === $contact->niche;
+
         $validator = Validator::make([], []);
-        $validator->after(function ($v) use ($site, $emails, $user, $contact) {
+        $validator->after(function ($v) use ($site, $emails, $user, $contact, $niche, $listed, $keepsOld) {
+            if ($niche !== null && $listed === null && ! $keepsOld) {
+                $v->errors()->add('niche', 'Choose a niche from the list.');
+            }
+
             if ($site === null) {
                 $v->errors()->add('website', 'Enter a web address, for example example.com or https://example.com/blog.');
 
@@ -271,10 +281,11 @@ class ContactController extends Controller
 
         return [
             ...$site,
+            'site_name' => ContactData::label($data['site_name'] ?? null, 120),
             'emails' => $emails['valid'],
             'contact_name' => ContactData::label($data['contact_name'] ?? null, 120),
-            'category' => ContactData::label($data['category'] ?? null),
-            'niche' => ContactData::label($data['niche'] ?? null),
+            'niche' => $listed ?? ($keepsOld ? $niche : null),
+            'post_type' => $data['post_type'] ?? null,
             'da' => $data['da'] ?? null,
             'dr' => $data['dr'] ?? null,
             'spam_score' => $data['spam_score'] ?? null,
@@ -297,7 +308,9 @@ class ContactController extends Controller
     {
         $back = (string) $request->input('back', $request->query('back', ''));
         $list = route('marketing.contacts.index');
+        $campaigns = route('marketing.campaigns.index');
 
-        return $back === $list || str_starts_with($back, $list.'?') ? $back : $list;
+        // Back to the contact list, or to the campaign report the contact was opened from.
+        return $back === $list || str_starts_with($back, $list.'?') || str_starts_with($back, $campaigns.'/') ? $back : $list;
     }
 }

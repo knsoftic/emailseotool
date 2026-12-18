@@ -125,6 +125,9 @@ class MailSender
             $headers->addIdHeader('References', array_slice($mail->references, -20));
         }
         $headers->addTextHeader('X-Mailer', config('app.name').' Webmail');
+        foreach ($mail->headers as $name => $value) {
+            $headers->addTextHeader($name, str_replace(["\r", "\n"], ' ', $value));
+        }
         if ($forDraft && $mail->source !== null) {
             $headers->addTextHeader('X-Webmail-Source', $mail->source);
         }
@@ -202,7 +205,7 @@ class MailSender
     }
 
     /** @return array{0: ?string, 1: string} queue ID and the answer to the message data */
-    private function serverAnswer(SentMessage $sent, string $messageId): array
+    public function serverAnswer(SentMessage $sent, string $messageId): array
     {
         $queueId = $sent->getMessageId();
         $queueId = $queueId !== '' && $queueId !== $messageId ? $queueId : null;
@@ -215,7 +218,7 @@ class MailSender
         return [$queueId, Str::limit($response, 300)];
     }
 
-    private function smtpError(string $error): string
+    public function smtpError(string $error): string
     {
         if (str_contains($error, 'Connection could not be established') || str_contains($error, 'Connection to')
             || str_contains($error, 'timed out') || str_contains($error, 'Unable to connect')) {

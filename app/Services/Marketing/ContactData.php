@@ -141,7 +141,23 @@ final class ContactData
         };
     }
 
-    /** Free text for category / niche: one line, trimmed, max length. */
+    /** "Guest Post", "GP" → guest_post; "Link insertion", "LI", "niche edit" → link_insertion; "Both", "GP + LI" → both. */
+    public static function postType(mixed $input): ?string
+    {
+        $value = preg_replace('/[^a-z]/', '', strtolower((string) $input)) ?? '';
+        $guest = str_contains($value, 'guest') || str_contains($value, 'gp') || str_contains($value, 'sponsored') || $value === 'post';
+        $insertion = str_contains($value, 'insert') || str_contains($value, 'nicheedit') || str_contains($value, 'li') && strlen($value) <= 4;
+
+        return match (true) {
+            $value === '' => null,
+            $value === 'both' || $value === 'all' || ($guest && $insertion) => 'both',
+            $insertion => 'link_insertion',
+            $guest => 'guest_post',
+            default => null,
+        };
+    }
+
+    /** Free text (site name, notes, niche): one line, trimmed, max length. */
     public static function label(mixed $input, int $max = 80): ?string
     {
         $value = trim(preg_replace('/\s+/', ' ', (string) $input) ?? '');

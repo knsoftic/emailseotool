@@ -16,3 +16,7 @@ Schedule::command('domains:check-dns')->dailyAt('03:00')->withoutOverlapping();
 Schedule::command('mail:import-log')->everyMinute()->withoutOverlapping(10);
 Schedule::command('mail:sync-dkim')->everyMinute()->withoutOverlapping(10);
 Schedule::command('mail:sync-usage')->everyFiveMinutes()->withoutOverlapping(15);
+
+// Email campaigns: the next emails every minute, then delivery and reply checks.
+Schedule::command('campaigns:send')->everyMinute()->withoutOverlapping(10);
+Schedule::command('campaigns:track')->everyFiveMinutes()->withoutOverlapping(15);

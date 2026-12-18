@@ -18,6 +18,7 @@ final class ComposedMail
      * @param  list<UploadedFile>  $uploads
      * @param  list<array{filename: string, contentType: string, contents: string}>  $keptAttachments  from a forwarded message or a draft
      * @param  list<string>  $references  Message-IDs without < >
+     * @param  array<string, string>  $headers
      */
     public function __construct(
         public readonly EmailAccount $from,
@@ -34,6 +35,8 @@ final class ComposedMail
         public readonly ?string $quoteHtml = null,
         // Saved with a draft: "<mode>;<folder>;<uid>".
         public readonly ?string $source = null,
+        // Extra headers, e.g. List-Unsubscribe on campaign emails.
+        public readonly array $headers = [],
     ) {}
 
     /** @return list<string> unique recipient addresses */

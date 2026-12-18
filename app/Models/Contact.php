@@ -20,6 +20,13 @@ class Contact extends Model
 
     public const LINK_TYPES = ['dofollow', 'nofollow'];
 
+    /** What the site sells. */
+    public const POST_TYPES = [
+        'guest_post' => 'Guest post',
+        'link_insertion' => 'Link insertion',
+        'both' => 'Both',
+    ];
+
     public const MAX_EMAILS = 10;
 
     /**
@@ -28,6 +35,7 @@ class Contact extends Model
     protected $fillable = [
         'website',
         'domain',
+        'site_name',
         'emails',
         'contact_name',
         'category',
@@ -39,8 +47,10 @@ class Contact extends Model
         'traffic',
         'price',
         'link_type',
+        'post_type',
         'status',
         'notes',
+        'unsubscribed_at',
     ];
 
     /**
@@ -56,7 +66,19 @@ class Contact extends Model
             'performance' => 'integer',
             'traffic' => 'integer',
             'price' => 'decimal:2',
+            'unsubscribed_at' => 'datetime',
         ];
+    }
+
+    public function postTypeLabel(): ?string
+    {
+        return self::POST_TYPES[$this->post_type] ?? null;
+    }
+
+    /** The site's name, or its domain when no name is saved. */
+    public function displayName(): string
+    {
+        return $this->site_name ?: (string) $this->domain;
     }
 
     /**

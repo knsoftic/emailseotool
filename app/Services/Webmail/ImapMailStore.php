@@ -396,6 +396,38 @@ class ImapMailStore implements MailStore
         });
     }
 
+    public function recentHeaders(string $folder, \DateTimeInterface $since, int $limit = 500): array
+    {
+        $imapFolder = $this->folder($folder);
+
+        return $this->run(function () use ($imapFolder, $since, $limit) {
+            $uids = array_map('intval', $imapFolder->messages()->since($since)->uids()->all());
+            sort($uids);
+            $uids = array_slice($uids, -$limit);
+            if ($uids === []) {
+                return [];
+            }
+
+            $ids = fn (array $values) => array_values(array_filter(array_map(fn ($v) => trim((string) $v, '<> '), $values)));
+            $rows = [];
+            foreach ($imapFolder->messages()->withHeaders()->uid($uids)->get() as $m) {
+                $auto = strtolower(trim((string) $m->header('Auto-Submitted')?->getValue()));
+                $rows[] = [
+                    'uid' => $m->uid(),
+                    'fromEmail' => strtolower((string) $m->from()?->email()),
+                    'subject' => (string) $m->subject(),
+                    'date' => $m->date(),
+                    'messageId' => trim((string) $m->messageId(), '<> '),
+                    'inReplyTo' => $ids($m->inReplyTo()),
+                    'references' => $ids(array_map(fn ($part) => $part->getValue(), $m->header('References')?->getParts() ?? [])),
+                    'auto' => ($auto !== '' && $auto !== 'no') || $m->header('X-Autoreply') !== null || $m->header('X-Autorespond') !== null,
+                ];
+            }
+
+            return $rows;
+        });
+    }
+
     public function close(): void
     {
         try {

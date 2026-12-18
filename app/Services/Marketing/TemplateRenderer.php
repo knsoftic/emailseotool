@@ -19,9 +19,9 @@ class TemplateRenderer
     /** Placeholder => what it is filled with (shown in the editor). */
     public const PLACEHOLDERS = [
         'name' => 'Contact name ("there" when empty)',
+        'site_name' => 'Web name (the domain when empty)',
         'website' => 'Website URL',
         'domain' => 'Domain, e.g. example.com',
-        'category' => 'Category',
         'niche' => 'Niche',
         'price' => 'Price',
         'da' => 'Domain Authority (DA)',
@@ -32,6 +32,7 @@ class TemplateRenderer
     /** Used for the preview when no contact is chosen. */
     public const SAMPLE = [
         'name' => 'Alex',
+        'site_name' => 'Tech Today',
         'website' => 'https://example.com',
         'domain' => 'example.com',
         'category' => 'Technology',
@@ -63,9 +64,10 @@ class TemplateRenderer
     {
         $values = $contact === null ? self::SAMPLE : [
             'name' => trim((string) $contact->contact_name) !== '' ? trim((string) $contact->contact_name) : 'there',
+            'site_name' => $contact->displayName(),
             'website' => (string) $contact->website,
             'domain' => (string) $contact->domain,
-            'category' => (string) $contact->category,
+            'category' => (string) ($contact->category ?: $contact->niche), // templates written before niches replaced categories
             'niche' => (string) $contact->niche,
             'price' => $contact->price === null ? '' : $this->price((string) $contact->price),
             'da' => $contact->da === null ? '' : (string) $contact->da,

@@ -79,6 +79,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasMany<Campaign, $this>
+     */
+    public function campaigns(): HasMany
+    {
+        return $this->hasMany(Campaign::class);
+    }
+
+    /**
      * Email marketing: the user's reusable emails.
      *
      * @return HasMany<EmailTemplate, $this>

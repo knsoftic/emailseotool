@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\User\Marketing;
 
 use App\Http\Controllers\Controller;
+use App\Models\Niche;
 use App\Services\Marketing\ContactImporter;
+use App\Services\Marketing\ContactSample;
 use App\Support\Activity;
+use App\Support\Xlsx\XlsxException;
+use App\Support\Xlsx\XlsxReader;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -12,40 +16,62 @@ use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Email marketing: many contacts at once, from a CSV file or rows pasted from
- * Excel / Google Sheets.
+ * Email marketing: many contacts at once, from the Excel sample sheet, a CSV
+ * file or rows pasted from Excel / Google Sheets.
  */
 class ContactImportController extends Controller
 {
     private const MAX_FILE_KB = 2048;
+
+    /** What servers detect for .xlsx (a zip) and for CSV / text files. */
+    private const MIME_TYPES = [
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip', 'application/octet-stream',
+        'text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel', 'text/tab-separated-values',
+    ];
+
+    public function __construct(private readonly XlsxReader $reader) {}
 
     public function create(): View
     {
         return view('user.marketing.contacts.import', [
             'maxRows' => ContactImporter::MAX_ROWS,
             'maxFileKb' => self::MAX_FILE_KB,
+            'niches' => Niche::names(),
         ]);
     }
 
     public function store(Request $request, ContactImporter $importer): RedirectResponse
     {
         $request->validate([
-            'file' => ['nullable', 'file', 'max:'.self::MAX_FILE_KB, 'mimetypes:text/csv,text/plain,application/csv,application/vnd.ms-excel,text/tab-separated-values'],
+            'file' => ['nullable', 'file', 'max:'.self::MAX_FILE_KB, 'extensions:xlsx,csv,txt,tsv', 'mimetypes:'.implode(',', self::MIME_TYPES)],
             'rows' => ['nullable', 'string', 'max:1000000'],
         ], [
             'file.max' => 'The file is larger than 2 MB. Split it into smaller files.',
-            'file.mimetypes' => 'Upload a CSV file. In Excel: File → Save As → "CSV UTF-8". Or copy the rows and paste them below.',
+            'file.extensions' => 'Upload the Excel sheet (.xlsx) or a CSV file. An old .xls file: open it in Excel and save it as "Excel Workbook (.xlsx)".',
+            'file.mimetypes' => 'Upload the Excel sheet (.xlsx) or a CSV file. Or copy the rows and paste them below.',
         ]);
 
-        $text = $request->hasFile('file')
-            ? (string) file_get_contents($request->file('file')->getRealPath())
-            : (string) $request->input('rows', '');
+        $file = $request->file('file');
+        $update = $request->boolean('update_existing');
 
-        if (trim($text) === '') {
-            throw ValidationException::withMessages(['file' => 'Choose a CSV file or paste your rows.']);
+        if ($file !== null && strtolower($file->getClientOriginalExtension()) === 'xlsx') {
+            try {
+                $rows = $this->reader->rows($file->getRealPath(), ContactImporter::MAX_ROWS + 1);
+            } catch (XlsxException $e) {
+                throw ValidationException::withMessages(['file' => $e->getMessage()]);
+            }
+            $result = $importer->importRows($request->user(), $rows, $update);
+        } else {
+            $text = $file !== null
+                ? (string) file_get_contents($file->getRealPath())
+                : (string) $request->input('rows', '');
+
+            if (trim($text) === '') {
+                throw ValidationException::withMessages(['file' => 'Choose the Excel sheet or a CSV file, or paste your rows.']);
+            }
+
+            $result = $importer->import($request->user(), $text, $update);
         }
-
-        $result = $importer->import($request->user(), $text, $request->boolean('update_existing'));
 
         if ($result['error'] !== null) {
             return back()->withInput($request->except('file'))->with('error', $result['error']);
@@ -64,27 +90,25 @@ class ContactImportController extends Controller
             ->with('import_messages', $result['messages']);
     }
 
-    /** An example file with every column the import understands. */
-    public function sample(): Response
+    /** The sample sheet: columns, example rows and drop-down lists, ready to fill in. */
+    public function sample(ContactSample $sample): Response
     {
-        $rows = [
-            ['website', 'email', 'name', 'category', 'niche', 'DA', 'DR', 'SS', 'performance', 'traffic', 'price', 'link type', 'status', 'notes'],
-            ['https://example-tech-blog.com', 'editor@example-tech-blog.com', 'Sara Khan', 'Technology', 'SEO', '45', '52', '3', '88', '25000', '120', 'dofollow', 'hot', 'Replies within a day'],
-            ['example-food.com', 'info@example-food.com; ads@example-food.com', 'Ali Raza', 'Food', 'Recipes', '30', '28', '8', '64', '8000', '60', 'nofollow', 'cold', ''],
-        ];
+        return response($sample->xlsx(), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="contacts-sample-sheet.xlsx"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
 
-        $csv = fopen('php://temp', 'r+');
-        foreach ($rows as $row) {
-            fputcsv($csv, $row, ',', '"', '');
-        }
-        rewind($csv);
-        $content = "\xEF\xBB\xBF".stream_get_contents($csv); // Excel opens it as UTF-8
-        fclose($csv);
-
-        return response($content, 200, [
+    /** The same sample as CSV, for Google Sheets or other programs. */
+    public function sampleCsv(ContactSample $sample): Response
+    {
+        return response($sample->csv(), 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="contacts-sample.csv"',
             'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'no-store',
         ]);
     }
 }

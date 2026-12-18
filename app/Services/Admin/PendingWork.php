@@ -2,6 +2,7 @@
 
 namespace App\Services\Admin;
 
+use App\Console\Commands\SendCampaigns;
 use App\Services\Dns\DnsResolver;
 use Closure;
 use Illuminate\Support\Facades\Cache;
@@ -52,6 +53,14 @@ class PendingWork
                 'done' => fn () => $this->ptrIsSet(),
             ],
             [
+                'phase' => 'Server',
+                'title' => 'Scheduler (cron) for campaign sending',
+                'detail' => 'Campaign emails, delivery and reply checks run every minute through Laravel\'s scheduler. '
+                    .'Add this cron job for the web user (www): * * * * * cd '.base_path().' && php artisan schedule:run >> /dev/null 2>&1',
+                'icon' => 'bi-clock-history',
+                'done' => fn () => SendCampaigns::schedulerRuns(),
+            ],
+            [
                 'phase' => 'Phase 6',
                 'title' => 'Campaigns: send a template to chosen contacts',
                 'detail' => 'Pick contacts (or a filter) and a template, then send from one of the user\'s mailboxes.',
@@ -78,6 +87,14 @@ class PendingWork
                 'detail' => 'Send a campaign later, at a chosen date and time.',
                 'icon' => 'bi-calendar-event',
                 'done' => fn () => Schema::hasColumn('campaigns', 'scheduled_at'),
+            ],
+            [
+                'phase' => 'Phase 6',
+                'title' => 'Opens and clicks in campaign reports (optional)',
+                'detail' => 'Needs a tracking picture and rewritten links in every email, which send cold emails to spam more often. '
+                    .'Replies, delivered and not delivered are already tracked.',
+                'icon' => 'bi-eye',
+                'done' => fn () => Schema::hasColumn('campaign_recipients', 'opened_at'),
             ],
             [
                 'phase' => 'Phase 7',

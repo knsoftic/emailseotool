@@ -1,0 +1,219 @@
+@extends('layouts.user')
+
+@section('title', $campaign->name)
+
+@php
+    $user = auth()->user();
+    $total = array_sum($counts);
+    $processed = $total - $counts['pending'];
+    $percent = $total > 0 ? (int) floor($processed * 100 / $total) : 0;
+    $tabUrl = fn (string $tab) => route('marketing.campaigns.report', array_filter(['campaign' => $campaign->id, 'tab' => $tab === 'all' ? null : $tab, 'search' => $search ?: null]));
+    $tiles = [
+        ['replied', 'Replied', 'bi-reply-fill', 'success', $counts['replied'], 'Answered your email'],
+        ['delivered', 'Delivered', 'bi-check2-all', 'primary', $counts['delivered'], 'Reached their mail server'],
+        ['sent', 'Sent', 'bi-send', 'info', $counts['sent'], 'Waiting for delivery news'],
+        ['failed', 'Not delivered', 'bi-x-octagon', 'danger', $counts['failed'], 'Refused or bounced'],
+        ['pending', 'Pending', 'bi-hourglass-split', 'secondary', $counts['pending'], 'Not sent yet'],
+        ['unsubscribed', 'Unsubscribed', 'bi-slash-circle', 'warning', $counts['unsubscribed'], 'Asked for no more emails'],
+    ];
+    $tabs = [
+        'all' => ['All', $total],
+        'replied' => ['Replied', $counts['replied']],
+        'delivered' => ['Delivered', $counts['delivered']],
+        'sent' => ['Sent', $counts['sent']],
+        'failed' => ['Not delivered', $counts['failed']],
+        'pending' => ['Pending', $counts['pending']],
+        'unsubscribed' => ['Unsubscribed', $counts['unsubscribed']],
+        'cancelled' => ['Not sent', $counts['cancelled']],
+    ];
+@endphp
+
+@section('content')
+    <div class="page-header">
+        <div class="min-w-0">
+            <h1 class="d-flex flex-wrap align-items-center gap-2">
+                <span class="text-break">{{ $campaign->name }}</span>
+                @include('user.marketing.campaigns._status', ['status' => $campaign->status, 'kind' => 'campaign'])
+            </h1>
+            <p class="text-break">
+                From <strong>{{ $campaign->emailAccount?->email ?? 'a deleted mailbox' }}</strong>
+                · {{ $campaign->per_hour }} emails an hour
+                · {{ $campaign->send_to === 'all' ? 'every email of a contact' : 'first email of each contact' }}
+                · template: {{ $campaign->template?->name ?? 'deleted (its text was kept)' }}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('marketing.campaigns.report', ['campaign' => $campaign->id] + request()->only(['tab', 'search', 'page'])) }}" class="btn btn-outline-secondary" title="Load the latest results">
+                <i class="bi bi-arrow-clockwise"></i><span class="visually-hidden">Refresh</span>
+            </a>
+            @if ($campaign->isActive())
+                <form method="POST" action="{{ route('marketing.campaigns.pause', $campaign) }}">
+                    @csrf
+                    <button type="submit" class="btn btn-outline-warning"><i class="bi bi-pause-fill me-1"></i> Pause</button>
+                </form>
+            @elseif ($campaign->status === 'paused')
+                <form method="POST" action="{{ route('marketing.campaigns.resume', $campaign) }}">
+                    @csrf
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-play-fill me-1"></i> Resume</button>
+                </form>
+            @endif
+            @unless ($campaign->isFinished())
+                <form method="POST" action="{{ route('marketing.campaigns.cancel', $campaign) }}"
+                      data-confirm="Stop this campaign? The {{ $counts['pending'] }} emails that were not sent yet will not be sent. This cannot be undone.">
+                    @csrf
+                    <button type="submit" class="btn btn-outline-danger"><i class="bi bi-stop-fill me-1"></i> Stop</button>
+                </form>
+            @endunless
+            <a href="{{ route('marketing.campaigns.index') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Campaigns</a>
+        </div>
+    </div>
+
+    @if ($campaign->isActive() && ! \App\Console\Commands\SendCampaigns::schedulerRuns())
+        <div class="alert alert-danger d-flex gap-2">
+            <i class="bi bi-exclamation-octagon"></i>
+            <div>The server's scheduler has not run in the last 10 minutes, so no campaign emails are going out right now. Please ask the administrator to set up the cron job (shown on the admin dashboard). Nothing is lost: sending starts as soon as it runs.</div>
+        </div>
+    @endif
+
+    @if ($campaign->notice && ! $campaign->isFinished())
+        <div class="alert alert-warning d-flex gap-2"><i class="bi bi-exclamation-triangle"></i><div>{{ $campaign->notice }}</div></div>
+    @endif
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-2 small">
+                <span><strong>{{ $processed }}</strong> of {{ $total }} emails processed</span>
+                <span class="text-body-secondary">
+                    @if ($campaign->status === 'scheduled' && $campaign->scheduled_at)
+                        Starts {{ $user->localTime($campaign->scheduled_at)->format('d M Y, H:i') }}
+                    @elseif ($campaign->status === 'sending' && $campaign->next_send_at)
+                        Next email about {{ $user->localTime($campaign->next_send_at)->format('H:i') }}
+                    @elseif ($campaign->completed_at)
+                        Ended {{ $user->localTime($campaign->completed_at)->format('d M Y, H:i') }}
+                    @endif
+                    @if ($campaign->status !== 'scheduled' && $counts['pending'] > 0 && $campaign->isActive())
+                        · about {{ max(1, (int) ceil($counts['pending'] / max(1, $campaign->per_hour))) }} h left
+                    @endif
+                </span>
+            </div>
+            <div class="progress" style="height: 8px" role="progressbar" aria-label="Emails processed" aria-valuenow="{{ $percent }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar" style="width: {{ $percent }}%"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        @foreach ($tiles as [$key, $label, $icon, $color, $value, $sub])
+            <div class="col-6 col-md-4 col-xxl-2">
+                <div @class(['card stat-card campaign-tile h-100 position-relative', 'active' => $tab === $key])>
+                    <div class="stat-icon bg-{{ $color }}-subtle text-{{ $color }}-emphasis"><i class="bi {{ $icon }}"></i></div>
+                    <div class="min-w-0">
+                        <div class="stat-label">{{ $label }}</div>
+                        <div class="stat-value">{{ $value }}</div>
+                        <div class="small text-body-secondary text-truncate" title="{{ $sub }}">{{ $sub }}</div>
+                    </div>
+                    <a href="{{ $tabUrl($key) }}" class="stretched-link" aria-label="Show {{ $label }}"></a>
+                </div>
+            </div>
+        @endforeach
+    </div>
+
+    <div class="card">
+        <div class="card-body border-bottom d-flex flex-wrap align-items-center gap-2">
+            <ul class="nav nav-pills flex-wrap gap-1 me-auto">
+                @foreach ($tabs as $key => [$label, $count])
+                    @if ($key === 'all' || $count > 0 || $tab === $key)
+                        <li class="nav-item">
+                            <a href="{{ $tabUrl($key) }}" @class(['nav-link py-1 px-3', 'active' => $tab === $key])>
+                                {{ $label }} <span class="badge text-bg-light ms-1">{{ $count }}</span>
+                            </a>
+                        </li>
+                    @endif
+                @endforeach
+            </ul>
+            <form method="GET" action="{{ route('marketing.campaigns.report', $campaign) }}" class="d-flex gap-2">
+                @if ($tab !== 'all')
+                    <input type="hidden" name="tab" value="{{ $tab }}">
+                @endif
+                <input type="search" name="search" value="{{ $search }}" class="form-control form-control-sm" placeholder="Website or email" aria-label="Search">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Search</button>
+            </form>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Website</th>
+                        <th>Email</th>
+                        <th>Status</th>
+                        <th>When</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($recipients as $r)
+                        <tr>
+                            <td class="min-w-0">
+                                <div class="fw-semibold text-break">{{ $r->site_name ?: $r->domain }}</div>
+                                <div class="small text-body-secondary">
+                                    {{ $r->site_name ? $r->domain : '' }}
+                                    @if ($r->contact)
+                                        {{ $r->contact->niche ? '· '.$r->contact->niche : '' }}
+                                        {{ $r->contact->da !== null ? '· DA '.$r->contact->da : '' }}
+                                    @endif
+                                </div>
+                            </td>
+                            <td class="text-break small">{{ $r->email }}</td>
+                            <td>
+                                @include('user.marketing.campaigns._status', ['status' => $r->status])
+                                @if ($r->status === 'replied' && $r->reply_subject)
+                                    <div class="small text-body-secondary text-break mt-1">“{{ $r->reply_subject }}”</div>
+                                @elseif ($r->error)
+                                    <div @class(['small text-break mt-1', 'text-danger' => $r->status === 'failed', 'text-body-secondary' => $r->status !== 'failed'])>{{ $r->error }}</div>
+                                @endif
+                            </td>
+                            <td class="small text-body-secondary text-nowrap">
+                                @php
+                                    $at = $r->replied_at ?? $r->unsubscribed_at ?? $r->delivered_at ?? $r->sent_at;
+                                @endphp
+                                {{ $at ? $user->localTime($at)->format('d M, H:i') : '–' }}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                @if ($r->status === 'replied' && $r->reply_uid && $campaign->email_account_id)
+                                    <a href="{{ route('mail.show', ['account' => $campaign->email_account_id, 'uid' => $r->reply_uid, 'folder' => 'INBOX']) }}" class="btn btn-sm btn-success">
+                                        <i class="bi bi-envelope-open me-1"></i> Read reply
+                                    </a>
+                                @endif
+                                @if ($r->contact)
+                                    <a href="{{ route('marketing.contacts.edit', ['contact' => $r->contact_id, 'back' => request()->fullUrl()]) }}" class="btn btn-sm btn-outline-secondary" title="Update this contact (price, status, notes)">
+                                        <i class="bi bi-pencil"></i><span class="visually-hidden">Edit contact {{ $r->domain }}</span>
+                                    </a>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5">
+                                <div class="empty-state">
+                                    <i class="bi bi-inbox"></i>
+                                    {{ $search !== '' ? 'Nothing matches this search.' : 'No emails with this status yet.' }}
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        @if ($recipients->hasPages())
+            <div class="card-body border-top">{{ $recipients->links() }}</div>
+        @endif
+
+        <div class="card-body border-top small text-body-secondary">
+            <strong>Sent</strong>: your mail server took the email. <strong>Delivered</strong>: the receiving server accepted it.
+            <strong>Replied</strong>: an answer came to {{ $campaign->emailAccount?->email ?? 'the mailbox' }} (automatic out-of-office answers do not count).
+            Delivery and replies are checked every few minutes.
+        </div>
+    </div>
+@endsection
