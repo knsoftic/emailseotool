@@ -30,6 +30,10 @@
                     </a>
 
                     <div class="sidebar-label">Email</div>
+                    <a href="{{ route('mail.start') }}" @class(['sidebar-link', 'active' => request()->routeIs('mail.*')])>
+                        <i class="bi bi-envelope-open"></i> Webmail
+                        <span class="badge rounded-pill text-bg-primary ms-auto" data-mail-unread hidden></span>
+                    </a>
                     <a href="{{ route('email-accounts.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('email-accounts.*')])>
                         <i class="bi bi-envelope-at"></i> My Email Accounts
                     </a>
@@ -77,10 +81,18 @@
                 </div>
             </header>
 
-            <main class="app-content">
+            <main @class(['app-content', 'app-content-wide' => request()->routeIs('mail.*')])>
                 @include('partials.flash')
                 @yield('content')
             </main>
+
+            {{-- New-mail notifications (public/js/webmail.js asks every minute). --}}
+            <div class="toast-container position-fixed bottom-0 end-0 p-3" id="mail-toasts"
+                 data-unread-url="{{ route('mail.unread') }}" data-interval="{{ (int) config('webmail.notify_interval') }}"></div>
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script src="{{ asset('js/webmail.js') }}"></script>
+@endpush

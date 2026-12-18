@@ -2,11 +2,14 @@
 
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\User\Auth\LoginController;
+use App\Http\Controllers\User\ComposeController;
 use App\Http\Controllers\User\DashboardController;
 use App\Http\Controllers\User\EmailAccountController;
 use App\Http\Controllers\User\PasswordController;
 use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\StorageController;
+use App\Http\Controllers\User\WebmailController;
+use App\Http\Controllers\User\WebmailFolderController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -37,6 +40,22 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('emailAccount')->middleware('throttle:10,1')->name('email-accounts.password');
 
     Route::get('/storage', StorageController::class)->name('storage');
+
+    // Webmail (own mailboxes only; others return 404)
+    Route::get('/mail', [WebmailController::class, 'start'])->name('mail.start');
+    Route::get('/mail/unread', [WebmailController::class, 'unread'])->middleware('throttle:30,1')->name('mail.unread');
+    Route::prefix('/mail/{account}')->whereNumber('account')->name('mail.')->group(function () {
+        Route::get('/', [WebmailController::class, 'index'])->name('index');
+        Route::get('/message/{uid}', [WebmailController::class, 'show'])->whereNumber('uid')->name('show');
+        Route::get('/message/{uid}/attachment/{index}', [WebmailController::class, 'attachment'])
+            ->whereNumber(['uid', 'index'])->name('attachment');
+        Route::post('/messages', [WebmailController::class, 'update'])->name('update');
+        Route::get('/compose', [ComposeController::class, 'create'])->name('compose');
+        Route::post('/compose', [ComposeController::class, 'store'])->middleware('throttle:30,1')->name('send');
+        Route::post('/folders', [WebmailFolderController::class, 'store'])->name('folders.store');
+        Route::put('/folders', [WebmailFolderController::class, 'update'])->name('folders.update');
+        Route::delete('/folders', [WebmailFolderController::class, 'destroy'])->name('folders.destroy');
+    });
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');

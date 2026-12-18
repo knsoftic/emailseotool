@@ -76,6 +76,15 @@ class SendLimitPolicyTest extends TestCase
         $this->assertTrue($limiter->attempt('usman@hunario.com', 5)['allowed']);
     }
 
+    public function test_webmail_master_logins_count_for_the_mailbox(): void
+    {
+        $limiter = app(SendLimiter::class);
+
+        $this->assertTrue($limiter->attempt('usman@hunario.com*webmail', 5)['allowed']);
+        $this->assertFalse($limiter->attempt('usman@hunario.com*webmail', 1)['allowed']);
+        $this->assertFalse($limiter->attempt('usman@hunario.com', 1)['allowed']);
+    }
+
     public function test_limit_is_shared_by_all_mailboxes_of_the_user(): void
     {
         $second = EmailAccount::factory()->for($this->user)->for($this->account->domain)->create(['local_part' => 'info', 'email' => 'info@hunario.com']);

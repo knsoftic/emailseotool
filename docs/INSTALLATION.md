@@ -162,3 +162,43 @@ The scheduler must run as `www`. The script adds this cron for `www`; if you add
 | Mail app login fails | `journalctl -u dovecot -n 50` (shows why: wrong password, IMAP/SMTP access off, user suspended) |
 | Gmail puts mail in spam | DNS check (SPF, DKIM, DMARC all green), PTR, blacklists |
 | Sent mail stays "queued" | Outbound port 25 is blocked: `mailq` shows the reason |
+
+## C. Webmail (Phase 5)
+
+The webmail needs nothing new on the mail server: it uses the Dovecot master login the
+Phase 4 script set up (`MAIL_IMAP_MASTER_*` in `.env`) and connects on the server itself
+(IMAP 127.0.0.1:993, SMTP 127.0.0.1:587). Deploying the app (`git pull`,
+`composer install --no-dev`) brings the two new libraries (directorytree/imapengine,
+symfony/html-sanitizer); the editor (Quill) is in `public/vendor/quill`.
+
+### C1. Check these on the server
+
+| Item | Needed | Where (aaPanel) |
+|---|---|---|
+| PHP extensions | `openssl`, `mbstring`, `dom` (normally on) | App Store → PHP 8.x → Settings → Extensions |
+| PHP function `stream_socket_client` | Not disabled (IMAP and SMTP use it; the webmail says so if it is) | PHP 8.x → Settings → Disabled functions |
+| `upload_max_filesize` / `post_max_size` | At least `20M` / `30M` (attachments: 18 MB per email) | PHP 8.x → Settings → Configuration (aaPanel's 50M default is fine) |
+| `max_file_uploads` | At least `10` | same |
+| nginx `client_max_body_size` | At least `30m` | Website → Config (aaPanel's 50m default is fine) |
+| Scheduler cron for `www` | Running (delivery results in Sent come from `mail:import-log`) | Admin → Mail Server shows "Mail log import" green |
+
+### C2. Optional `.env` keys
+
+Defaults fit the server the Phase 4 script built; set these only to change them.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `WEBMAIL_IMAP_HOST`, `WEBMAIL_IMAP_PORT`, `WEBMAIL_IMAP_ENCRYPTION` | `127.0.0.1`, `993`, `ssl` | Where the webmail reads mail |
+| `WEBMAIL_SMTP_HOST`, `WEBMAIL_SMTP_PORT` | `127.0.0.1`, `587` | Where it sends (STARTTLS, master login) |
+| `WEBMAIL_PER_PAGE` | `25` | Emails per list page |
+| `WEBMAIL_ATTACHMENTS_MAX_MB` | `18` | All attachments of one email together |
+
+### C3. Troubleshooting
+
+| Problem | Look at |
+|---|---|
+| "The webmail opens once the mail server is connected" | `MAIL_SERVER_CONNECTED=true` and `MAIL_IMAP_MASTER_PASSWORD` set in `.env`, then `php artisan config:cache` |
+| "The mail server refused the webmail login" | `doveadm auth test 'usman@hunario.com*webmail' '<MAIL_IMAP_MASTER_PASSWORD>'`; `journalctl -u dovecot -n 50` |
+| "Sending is turned off for this mailbox" | Admin → Email Accounts → SMTP access |
+| Sending shows another mail server refusal | The message is Postfix's own answer; `tail -f /var/log/hunario-mail.log` |
+| "Content too large" when sending | `post_max_size` and nginx `client_max_body_size` (C1) |

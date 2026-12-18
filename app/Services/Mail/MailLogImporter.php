@@ -221,6 +221,7 @@ class MailLogImporter
         if ($email === null || $email === '') {
             return null;
         }
+        $email = SendLimiter::mailboxOf($email);
 
         if (! array_key_exists($email, $this->accounts)) {
             $this->accounts[$email] = EmailAccount::where('email', $email)->value('id');

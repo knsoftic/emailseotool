@@ -89,7 +89,12 @@
                                                 <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border">Disabled</span>
                                             @endif
                                         </td>
-                                        <td class="text-end">
+                                        <td class="text-end text-nowrap">
+                                            @if ($account->is_active)
+                                                <a href="{{ route('mail.index', $account->id) }}" class="btn btn-sm btn-outline-primary text-nowrap">
+                                                    <i class="bi bi-envelope-open"></i> Open
+                                                </a>
+                                            @endif
                                             <a href="{{ route('email-accounts.show', $account->id) }}" class="btn btn-sm btn-outline-secondary text-nowrap">
                                                 <i class="bi bi-gear"></i> Settings
                                             </a>

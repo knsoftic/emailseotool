@@ -5,6 +5,7 @@ namespace App\Services\Mail;
 use App\Models\EmailAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Enforces a user's daily sending limit (shared by all their mailboxes). Each
@@ -18,9 +19,18 @@ class SendLimiter
      *
      * @return array{allowed: bool, message: string}
      */
+    /**
+     * The mailbox of a login: the webmail logs in as "user@domain*webmail" (Dovecot
+     * master user), which still counts for user@domain.
+     */
+    public static function mailboxOf(string $login): string
+    {
+        return strtolower(trim(Str::before($login, (string) config('webmail.master_separator', '*'))));
+    }
+
     public function attempt(string $login, int $recipients): array
     {
-        $account = EmailAccount::with('user')->where('email', strtolower(trim($login)))->first();
+        $account = EmailAccount::with('user')->where('email', self::mailboxOf($login))->first();
 
         if ($account === null) {
             // Not one of our mailboxes (Dovecot already checked the login).

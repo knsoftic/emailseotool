@@ -57,25 +57,37 @@ admin creates users.
 2. Postfix accepts the mail only if `usman@hunerio.com` exists and is active in `email_accounts` (MySQL map).
 3. Rspamd checks SPF/DKIM/DMARC and spam score; spam goes to the Spam folder.
 4. Postfix hands the mail to Dovecot (LMTP), which stores it in Usman's Maildir and checks quota.
-5. The app's sync job (and the inbox page itself) reads new messages over IMAP, updates
-   `email_messages`, and sends a "New email" notification.
+5. The webmail reads the mail live over IMAP. Every open panel page asks `/mail/unread`
+   once a minute and shows a "New email" notice when the Inbox has new mail.
 
 ### Outgoing (Usman sends from the webmail)
-1. Usman writes the mail in Compose.
-2. The app checks his daily sending limit and attachment rules.
-3. The mail is sent through Postfix submission (587, authenticated, TLS); Rspamd signs it with DKIM.
-4. The **real** SMTP answer is stored in `email_logs` (sent / failed + server response). No fake success.
-5. A copy is saved to the Sent folder over IMAP.
-6. Bounces that come back later are matched and the log is set to `bounced`.
+1. Usman writes the mail in Compose (rich text editor, attachments, pictures in the text).
+2. The app checks the mailbox and user are active, SMTP is on, the recipients and
+   attachments, and that his daily sending limit has room (it only checks here; Postfix counts).
+3. The mail is sent through Postfix submission on 127.0.0.1:587 (STARTTLS, master login);
+   Postfix's policy service counts the recipients and Rspamd signs it with DKIM.
+4. The user sees Postfix's **real** answer ("250 2.0.0 Ok: queued as …"). When Postfix refuses
+   or does not answer, the error is shown and the mail is kept in Drafts. No fake success.
+5. A copy (with the Bcc recipients) is saved to the Sent folder over IMAP.
+6. `mail:import-log` writes each recipient's delivery result to `email_logs`; the Sent message
+   shows it (delivered / trying again / bounced / failed, with the remote server's answer).
 
-### Where messages live
-Dovecot's Maildir is the source of truth. The app keeps an index in
-`email_messages` (sender, subject, preview, flags, dates) so lists, search and
-statistics are fast. Message bodies and attachments are read from IMAP when opened,
-so mail is never stored twice.
+### Where messages live (Phase 5: webmail)
+Dovecot's Maildir is the only copy. The webmail reads folders, lists, messages and
+attachments live over IMAP (`app/Services/Webmail`, library directorytree/imapengine) and
+stores no mail in MySQL, so nothing can get out of step with what mail apps show. Search
+runs on the server (IMAP SEARCH); list previews are read as short partial fetches.
 
-The webmail logs in to IMAP with a **Dovecot master user** (`usman@hunerio.com*webmail`),
-so mailbox passwords never need to be stored in readable form.
+| Part | How |
+|---|---|
+| Login | IMAP 127.0.0.1:993 and SMTP 127.0.0.1:587 as `usman@hunerio.com*webmail` (Dovecot master user); mailbox passwords are never stored readable |
+| Folders | Inbox, Drafts, Sent, Archive, Spam, Trash found by their special-use flag (created when missing); own folders can be added, renamed and deleted |
+| Starred | Flagged mail of all folders except Spam and Trash |
+| Reading | HTML is cleaned (symfony/html-sanitizer) and shown in a sandboxed frame without scripts; a Content Security Policy blocks pictures from the internet until the user allows them |
+| Replies | Reply, reply all and forward set In-Reply-To/References; the conversation lists the related mail from Inbox, Sent and Archive |
+| Drafts | Saved in the Drafts folder (IMAP); a saved draft replaces the older version |
+| Attachments | Up to 10 files and 18 MB together (Postfix takes 25 MB); programs and scripts are refused; downloads are sent as files, never shown as pages |
+| New mail | `/mail/unread` (cached 30 s) gives each mailbox's unread count and newest unread mail |
 
 ### How the app and the mail server work together (Phase 4)
 
@@ -107,9 +119,9 @@ Laravel's own tables (`sessions`, `cache`, `jobs`, `failed_jobs`, `password_rese
 | 2 | `users` | name, username (unique), email (unique), phone, password, is_active (off = suspended), storage_limit_mb, daily_send_limit, expires_at (expired = cannot log in), last_login_at, last_login_ip | has many `email_accounts`; later belongs to `subscriptions` | **1 + 2 (done)** |
 | 3 | `domains` | name (unique), mail_host, is_active, mx_ok, spf_ok, dkim_ok, dmarc_ok, ssl_ok, dns_report (json), dkim_selector, dkim_public_key, dkim_private_key (encrypted), verified_at, last_checked_at | has many `email_accounts` | **2 (done)** |
 | 4 | `email_accounts` | local_part, email (unique), password_hash (`{SHA512-CRYPT}`), quota_mb, used_bytes, inbox_messages, inbox_unread, is_active, imap_enabled, smtp_enabled, last_synced_at; unique (domain_id, local_part) | user (cascade), domain (restrict) | **2 (done)**, inbox counts **4 (done)** |
-| 5 | `email_messages` | imap_uid, message_id, in_reply_to, thread_key, from_name, from_email, to/cc (json), subject, snippet, sent_at, is_read, is_starred, has_attachments, size_bytes; FULLTEXT(subject, snippet, from_name, from_email) | email_account (cascade), folder (cascade) | 5 |
-| 6 | `email_folders` | name, imap_path, type (inbox/sent/drafts/spam/trash/starred/archive/custom), uidvalidity, last_uid, unread_count, total_count | email_account (cascade) | 5 |
-| 7 | `email_attachments` | filename, mime_type, size_bytes, imap_part (incoming) or storage_path (drafts/outgoing) | email_message (cascade) | 5 |
+| 5 | `email_messages` | imap_uid, message_id, in_reply_to, thread_key, from_name, from_email, to/cc (json), subject, snippet, sent_at, is_read, is_starred, has_attachments, size_bytes; FULLTEXT(subject, snippet, from_name, from_email) | email_account (cascade), folder (cascade) | Not built: the webmail reads IMAP live (see 4) |
+| 6 | `email_folders` | name, imap_path, type (inbox/sent/drafts/spam/trash/starred/archive/custom), uidvalidity, last_uid, unread_count, total_count | email_account (cascade) | Not built: the webmail reads IMAP live (see 4) |
+| 7 | `email_attachments` | filename, mime_type, size_bytes, imap_part (incoming) or storage_path (drafts/outgoing) | email_message (cascade) | Not built: the webmail reads IMAP live (see 4) |
 | 8 | `contacts` | email, name, status (subscribed/unsubscribed/bounced), consent_at, consent_source, unsubscribe_token | user (cascade), contact_list (cascade) | 6 |
 | 9 | `contact_lists` | name, description | user (cascade) | 6 |
 | 10 | `campaigns` | name, sender_name, subject, html_body, status (draft/scheduled/sending/sent/failed), scheduled_at, sent_at | user (cascade), email_account (sender), contact_list | 6 |
@@ -164,7 +176,7 @@ deploy/mailserver-install.sh     installs Postfix, Dovecot, Rspamd, SSL on the s
 | 2. Admin panel: dashboard stats and charts, full user management, domains with DNS checks and DKIM, email accounts | **Done** |
 | 3. User panel: dashboard, own mailboxes with mail-app settings and password change, storage and limits, profile, theme and timezone | **Done** |
 | 4. Mail server: Postfix, Dovecot, Rspamd, DNS (SPF/DKIM/DMARC/PTR) | **Done** (install with `deploy/mailserver-install.sh`, see INSTALLATION.md part B) |
-| 5. Webmail: folders, compose, reply, forward, attachments, search | Pending |
+| 5. Webmail: folders, compose, reply, forward, drafts, attachments, search, starred, own folders, new-mail notice, delivery status | **Done** |
 | 6. Email marketing: contacts, CSV import, campaigns, templates, reports | Pending |
 | 7. Plans and limits | Pending |
 | 8. Security: 2FA, audit logs, permissions, rate limits | Pending (login rate limit already done) |

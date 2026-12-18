@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\User;
+use Carbon\CarbonInterface;
+
 /**
  * Human-readable sizes for the panels.
  */
@@ -29,6 +32,23 @@ class Format
         }
 
         return self::trim($bytes).' '.$units[$i];
+    }
+
+    /** Date of an email in a list: "14:05" today, "3 Dec" this year, "03/12/2025" before. */
+    public static function mailDate(?CarbonInterface $date, User $user): string
+    {
+        if ($date === null) {
+            return '';
+        }
+
+        $local = $user->localTime($date);
+        $now = $user->localTime(now());
+
+        return match (true) {
+            $local->isSameDay($now) => $local->format('H:i'),
+            $local->isSameYear($now) => $local->format('j M'),
+            default => $local->format('d/m/Y'),
+        };
     }
 
     private static function trim(int|float $value): string

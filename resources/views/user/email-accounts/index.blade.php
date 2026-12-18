@@ -46,8 +46,13 @@
                                 <x-check-badge :ok="$account->smtp_enabled" label="SMTP" />
                             </div>
                         </div>
-                        <div class="card-footer bg-transparent">
-                            <a href="{{ route('email-accounts.show', $account->id) }}" class="btn btn-sm btn-primary">
+                        <div class="card-footer bg-transparent d-flex flex-wrap gap-2">
+                            @if ($account->is_active)
+                                <a href="{{ route('mail.index', $account->id) }}" class="btn btn-sm btn-primary">
+                                    <i class="bi bi-envelope-open me-1"></i> Open webmail
+                                </a>
+                            @endif
+                            <a href="{{ route('email-accounts.show', $account->id) }}" class="btn btn-sm btn-outline-secondary">
                                 <i class="bi bi-gear me-1"></i> Settings &amp; password
                             </a>
                         </div>

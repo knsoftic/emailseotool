@@ -6,6 +6,7 @@ Built phase by phase.
 - **Phase 2 (done):** admin dashboard with real statistics and charts, full user management, domains with DNS checks and DKIM keys, email accounts (mailboxes) with quotas.
 - **Phase 3 (done):** user panel: dashboard, own mailboxes with mail-app settings, mailbox password change, storage and limits, profile, theme and timezone.
 - **Phase 4 (done):** mail server: Postfix (SMTP 25/587/465), Dovecot (IMAP 993), Rspamd (spam, DKIM signing), Let's Encrypt, daily sending limit enforced by Postfix, real delivery results in the email log, mailbox sizes and unread counts, Mail Server status page. Installed by `deploy/mailserver-install.sh`.
+- **Phase 5 (done):** webmail in the user panel: Inbox, Drafts, Sent, Archive, Spam, Trash, Starred and own folders; compose with a rich text editor, Cc / Bcc and attachments; reply, reply all, forward with the earlier conversation; drafts; star, archive, move, delete, mark unread; search by sender, subject, text and dates; new-mail notice; delivery result of each sent email. Read live over IMAP, sent through Postfix with its real answer.
 
 - Architecture, database plan and phases: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Local setup, aaPanel deploy and mail-server requirements: [docs/INSTALLATION.md](docs/INSTALLATION.md)
@@ -28,6 +29,7 @@ Built phase by phase.
 - Email accounts: create mailboxes for a user on an active domain, generated password shown once and stored as a Dovecot `{SHA512-CRYPT}` hash, quota (all of a user's quotas fit inside their storage limit), IMAP / SMTP access switches, enable / disable, reset password, delete.
 - Mail server: Postfix and Dovecot read the `domains`, `email_accounts` and `users` tables directly, so a mailbox works the moment it is created and stops when it, its domain or its user is disabled or expired. The daily sending limit is enforced for every mail sent from a mail app; refused mail gets a clear message. Admin → **Mail Server** shows live health checks and every sent / received / bounced / refused email with the real server answer. User dashboard shows unread emails per mailbox.
 - User panel: dashboard (own mailboxes, emails sent / received, storage, daily sending use, previous login, warnings for a nearly full mailbox, the sending limit and account expiry); My Email Accounts with the IMAP / SMTP settings for mail apps and a mailbox password change (needs the login password); storage page with the quota of each mailbox; profile (name, login email, phone) and preferences (theme saved to the account, timezone for all dates). A user only ever sees their own mailboxes.
+- Webmail (`/mail`): every mailbox of the user, switched at the top. The mail is read live from Dovecot over IMAP and sent through Postfix submission, both with the Dovecot master login, so nothing is stored twice. After sending, the page shows Postfix's own answer ("250 2.0.0 Ok: queued as …"); when Postfix refuses or does not answer, its message is shown and the email waits in Drafts. Received HTML is cleaned and shown without scripts, and pictures from the internet load only when the user asks. Every page checks for new mail once a minute (toast + count in the menu).
 - Both panels: change own password, light / dark theme, works on mobile.
 
 ## Setup (XAMPP MySQL)
@@ -86,12 +88,15 @@ Upgrading from the first version: `php artisan migrate` moves existing admin acc
 php artisan test
 ```
 Tests use an in-memory SQLite database (see `phpunit.xml`), so they never touch the MySQL data.
+Webmail tests use an in-memory mailbox (`tests/Support/FakeMailStore.php`); `tests/Feature/Webmail/ImapMailStoreTest.php` also checks the real IMAP/SMTP code against a test mail server ([GreenMail](https://greenmail-mail-test.github.io/greenmail/), IMAPS 3993 + SMTP 3025) and is skipped when none is running.
 
 ## Main files
 - `routes/web.php` — user panel, `routes/admin.php` — admin panel (prefix `/admin`)
 - `bootstrap/app.php` — loads the admin routes, guest / logged-in redirects per panel
 - `config/auth.php` — guards `web` (users) and `admin` (admins)
 - `app/Http/Controllers/Admin/` — admin login, dashboard, users, password
-- `app/Http/Controllers/User/` — user login, dashboard, email accounts, storage, profile, password
+- `app/Http/Controllers/User/` — user login, dashboard, email accounts, storage, profile, password, webmail (`WebmailController`, `ComposeController`, `WebmailFolderController`)
+- `app/Services/Webmail/` — IMAP mailbox (`ImapMailStore`), sending (`MailSender`), HTML cleaning; `config/webmail.php`
+- `resources/views/user/mail/` — webmail pages; `public/js/webmail.js` (lists, new-mail notice), `public/js/compose.js` (editor)
 - `app/Http/Middleware/EnsureAccountIsActive.php` — logs out suspended accounts (`active`, `active:admin`)
 - `resources/views/layouts/` — `admin`, `user` and `auth` layouts; `public/css/app.css`, `public/js/app.js`
