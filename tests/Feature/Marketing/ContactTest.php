@@ -8,10 +8,12 @@ use App\Models\User;
 use App\Services\Marketing\ContactData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Tests\Support\ConfirmsContactImports;
 use Tests\TestCase;
 
 class ContactTest extends TestCase
 {
+    use ConfirmsContactImports;
     use RefreshDatabase;
 
     private User $user;
@@ -202,6 +204,15 @@ class ContactTest extends TestCase
 
         $this->actingAs($this->user)
             ->post(route('marketing.contacts.import.store'), ['file' => UploadedFile::fake()->createWithContent('sites.csv', $csv)])
+            ->assertRedirect(route('marketing.contacts.import.review'));
+
+        // Nothing is saved before the user checks it.
+        $this->assertSame(1, $this->user->contacts()->count());
+        $this->get(route('marketing.contacts.import.review'))->assertOk()
+            ->assertSee('sites.csv')->assertSee('No web link: skipped')->assertSee('Twice in file: skipped')
+            ->assertSee('Already saved: skipped')->assertSee('Same site as row 2');
+
+        $this->confirmImport()
             ->assertRedirect(route('marketing.contacts.import'))
             ->assertSessionHas('success', 'Import finished: 2 added, 3 skipped.');
 
@@ -236,7 +247,8 @@ class ContactTest extends TestCase
 
         $this->actingAs($this->user)
             ->post(route('marketing.contacts.import.store'), ['rows' => $pasted, 'update_existing' => '1'])
-            ->assertSessionHas('success', 'Import finished: 1 added, 1 updated.');
+            ->assertRedirect(route('marketing.contacts.import.review'));
+        $this->confirmImport()->assertSessionHas('success', 'Import finished: 1 added, 1 updated.');
 
         $saved->refresh();
         $this->assertSame(['old@already.com', 'new@already.com'], $saved->emails);
@@ -249,8 +261,8 @@ class ContactTest extends TestCase
     {
         $this->actingAs($this->user);
 
-        $this->post(route('marketing.contacts.import.store'), ['rows' => "email,DA\na@b.com,4"])
-            ->assertSessionHas('error', 'No "Web Link" column found. The first row must hold the column names, one of them "Web Link" (or "website" / "url" / "domain"). Download the sample sheet to see how.');
+        $this->post(route('marketing.contacts.import.store'), ['rows' => "Name,DA\nAli,4"])
+            ->assertSessionHas('error', 'No web links found. Put each website in a column named "Web Link", or download the sample sheet to see how.');
         $this->post(route('marketing.contacts.import.store'), [])->assertSessionHasErrors('file');
         $this->post(route('marketing.contacts.import.store'), ['file' => UploadedFile::fake()->image('photo.png')])
             ->assertSessionHasErrors('file');
@@ -266,8 +278,9 @@ class ContactTest extends TestCase
             ->assertHeader('Content-Disposition', 'attachment; filename="contacts-sample.csv"');
         $this->assertStringStartsWith("\xEF\xBB\xBF\"Web Name\",\"Web Link\",Type,DA,DR,SS,Price,Traffic", $response->getContent());
 
-        $this->post(route('marketing.contacts.import.store'), ['rows' => $response->getContent()])
-            ->assertSessionHas('error', 'Import finished: 3 skipped.');
+        $this->post(route('marketing.contacts.import.store'), ['rows' => $response->getContent()]);
+        $this->get(route('marketing.contacts.import.review'))->assertSee('Example row: skipped');
+        $this->confirmImport()->assertSessionHas('error', 'Import finished: 3 skipped.');
         $this->assertContains('3 example rows from the sample sheet (example.com) skipped: put your own websites in their place.', session('import_messages'));
         $this->assertSame(0, Contact::count());
     }

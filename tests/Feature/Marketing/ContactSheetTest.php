@@ -10,12 +10,14 @@ use App\Support\Xlsx\XlsxReader;
 use App\Support\Xlsx\XlsxWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Tests\Support\ConfirmsContactImports;
 use Tests\TestCase;
 use ZipArchive;
 
 /** The Excel sample sheet: download, fill in, upload. */
 class ContactSheetTest extends TestCase
 {
+    use ConfirmsContactImports;
     use RefreshDatabase;
 
     private User $user;
@@ -89,6 +91,8 @@ class ContactSheetTest extends TestCase
 
         $this->actingAs($this->user)
             ->post(route('marketing.contacts.import.store'), ['file' => $this->upload($sheet)])
+            ->assertRedirect(route('marketing.contacts.import.review'));
+        $this->confirmImport()
             ->assertRedirect(route('marketing.contacts.import'))
             ->assertSessionHas('success', 'Import finished: 3 added, 1 skipped.');
 
@@ -140,8 +144,8 @@ class ContactSheetTest extends TestCase
         $this->assertSame(['third.com', '', 'c@third.com', 'formula text', '33'], $rows[4]);
 
         $this->actingAs($this->user)
-            ->post(route('marketing.contacts.import.store'), ['file' => $this->upload($content)])
-            ->assertSessionHas('success', 'Import finished: 2 added.');
+            ->post(route('marketing.contacts.import.store'), ['file' => $this->upload($content)]);
+        $this->confirmImport()->assertSessionHas('success', 'Import finished: 2 added.');
         $this->assertSame(['b@first.com'], $this->user->contacts()->where('domain', 'first.com')->sole()->emails);
         $this->assertSame(33, $this->user->contacts()->where('domain', 'third.com')->sole()->da);
     }
@@ -154,7 +158,7 @@ class ContactSheetTest extends TestCase
             ->assertSessionHasErrors(['file' => 'This file is not an Excel workbook (.xlsx). In Excel: File → Save As → "Excel Workbook (.xlsx)", or upload a CSV file.']);
 
         $this->post(route('marketing.contacts.import.store'), ['file' => $this->upload("\xD0\xCF\x11\xE0 old excel", 'old.xls')])
-            ->assertSessionHasErrors(['file' => 'Upload the Excel sheet (.xlsx) or a CSV file. An old .xls file: open it in Excel and save it as "Excel Workbook (.xlsx)".']);
+            ->assertSessionHasErrors(['file' => 'Upload an Excel sheet (.xlsx), a CSV or a text file (.txt). An old .xls file: open it in Excel and save it as "Excel Workbook (.xlsx)".']);
 
         // A DOCTYPE could hide entity tricks: refused before parsing.
         $evil = $this->zip([

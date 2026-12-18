@@ -79,6 +79,16 @@ class User extends Authenticatable
     }
 
     /**
+     * An uploaded contacts file waiting for review (at most one).
+     *
+     * @return HasMany<ContactImport, $this>
+     */
+    public function contactImports(): HasMany
+    {
+        return $this->hasMany(ContactImport::class);
+    }
+
+    /**
      * @return HasMany<Campaign, $this>
      */
     public function campaigns(): HasMany

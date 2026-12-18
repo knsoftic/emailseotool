@@ -186,7 +186,8 @@ class ContactController extends Controller
                 ->orWhere('site_name', 'like', $like($s))
                 ->orWhere('emails', 'like', $like(strtolower($s)))
                 ->orWhere('contact_name', 'like', $like($s))
-                ->orWhere('notes', 'like', $like($s))))
+                ->orWhere('notes', 'like', $like($s))
+                ->orWhere('extra', 'like', $like($s))))
             ->when($f['post_type'], fn ($q, $v) => $q->where('post_type', $v))
             ->when($f['niche'], fn ($q, $v) => $q->where('niche', $v))
             ->when($f['link_type'], fn ($q, $v) => $q->where('link_type', $v))
@@ -214,6 +215,9 @@ class ContactController extends Controller
         return [
             'contact' => $contact,
             'niches' => Niche::names(),
+            // Own field names used before, offered while typing.
+            'extraNames' => $user->contacts()->whereNotNull('extra')->pluck('extra')
+                ->flatMap(fn ($extra) => array_keys((array) $extra))->unique()->sort()->take(100)->values()->all(),
             'back' => $this->backUrl(request()),
         ];
     }
@@ -241,7 +245,15 @@ class ContactController extends Controller
             'link_type' => ['nullable', Rule::in(Contact::LINK_TYPES)],
             'status' => ['required', Rule::in(Contact::STATUSES)],
             'notes' => ['nullable', 'string', 'max:2000'],
-        ], [], [
+            'extra_names' => ['nullable', 'array', 'max:'.Contact::MAX_EXTRA],
+            'extra_names.*' => ['nullable', 'string', 'max:40'],
+            'extra_values' => ['nullable', 'array', 'max:'.Contact::MAX_EXTRA],
+            'extra_values.*' => ['nullable', 'string', 'max:500'],
+        ], [
+            'extra_names.max' => 'At most '.Contact::MAX_EXTRA.' own fields per contact.',
+            'extra_names.*.max' => 'A field name can be at most 40 characters.',
+            'extra_values.*.max' => 'A field value can be at most 500 characters.',
+        ], [
             'da' => 'DA', 'dr' => 'DR', 'spam_score' => 'spam score',
         ]);
 
@@ -253,8 +265,35 @@ class ContactController extends Controller
         $listed = Niche::match($niche);
         $keepsOld = $niche !== null && $contact !== null && $niche === $contact->niche;
 
+        // Own fields: name => value; a name used twice is a mistake.
+        $extraPairs = [];
+        $twice = null;
+        foreach (($data['extra_names'] ?? []) as $i => $name) {
+            $name = trim((string) $name);
+            $value = trim((string) ($data['extra_values'][$i] ?? ''));
+            if ($name === '' && $value === '') {
+                continue;
+            }
+            $key = mb_strtolower($name);
+            if ($name !== '' && isset($extraPairs[$key])) {
+                $twice = $name;
+            }
+            $extraPairs[$key] = [$name, $value];
+        }
+
         $validator = Validator::make([], []);
-        $validator->after(function ($v) use ($site, $emails, $user, $contact, $niche, $listed, $keepsOld) {
+        $validator->after(function ($v) use ($site, $emails, $user, $contact, $niche, $listed, $keepsOld, $extraPairs, $twice) {
+            foreach ($extraPairs as [$name, $value]) {
+                if ($name === '') {
+                    $v->errors()->add('extra', "Give the field with \"{$value}\" a name, or remove it.");
+
+                    break;
+                }
+            }
+            if ($twice !== null) {
+                $v->errors()->add('extra', "The field \"{$twice}\" is there twice.");
+            }
+
             if ($niche !== null && $listed === null && ! $keepsOld) {
                 $v->errors()->add('niche', 'Choose a niche from the list.');
             }
@@ -295,6 +334,7 @@ class ContactController extends Controller
             'link_type' => $data['link_type'] ?? null,
             'status' => $data['status'],
             'notes' => isset($data['notes']) ? trim($data['notes']) : null,
+            'extra' => Contact::cleanExtra(collect($extraPairs)->mapWithKeys(fn ($pair) => [$pair[0] => $pair[1]])->all()),
         ];
     }
 

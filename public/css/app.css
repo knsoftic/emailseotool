@@ -982,3 +982,44 @@ body {
 .audience-card .table > :not(caption) > * > *:first-child {
     padding-left: 1rem;
 }
+
+/* Contacts import review: the file as a table with a field chooser above each column */
+.review-scroll {
+    max-height: 70vh;
+    overflow: auto;
+}
+.review-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bs-body-bg);
+    vertical-align: top;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: normal;
+}
+.review-table .review-column {
+    min-width: 150px;
+}
+.review-table .review-how {
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--bs-secondary-color);
+    margin-top: 0.2rem;
+}
+.review-table .review-cell {
+    min-width: 110px;
+    max-width: 280px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    cursor: text;
+    font-size: 0.85rem;
+}
+.review-table .review-cell:focus {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+    background: var(--bs-body-bg);
+}
+.review-table .review-edited {
+    background: var(--bs-warning-bg-subtle);
+}

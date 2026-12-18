@@ -8,10 +8,12 @@ use App\Models\Contact;
 use App\Models\EmailTemplate;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\ConfirmsContactImports;
 use Tests\TestCase;
 
 class StudentActivityTest extends TestCase
 {
+    use ConfirmsContactImports;
     use RefreshDatabase;
 
     private Admin $admin;
@@ -40,6 +42,7 @@ class StudentActivityTest extends TestCase
         $contact = $this->student->contacts()->sole();
         $this->put(route('marketing.contacts.update', $contact->id), ['website' => 'blog-one.com', 'status' => 'hot']);
         $this->post(route('marketing.contacts.import.store'), ['rows' => "website\nblog-two.com\nblog-three.com"]);
+        $this->confirmImport();
         $this->post(route('marketing.contacts.bulk'), ['ids' => $this->student->contacts()->pluck('id')->all(), 'action' => 'warm']);
         $this->post(route('marketing.templates.store'), ['name' => 'Pitch', 'subject' => 'Hi {{name}}', 'body' => '<p>Hello {{name}}</p>']);
         $this->delete(route('marketing.contacts.destroy', $contact->id));

@@ -55,9 +55,11 @@ class ContactImporter
      * From rows of cells (e.g. read from an Excel sheet); the first row holds the column names.
      *
      * @param  list<list<string>>  $rows
+     * @param  array<int, string>  $extraColumns  column index => own field name (saved in contacts.extra)
+     * @param  int  $firstLine  the number messages give the first data row (2: below the header row)
      * @return array{added: int, updated: int, skipped: int, messages: list<string>, error: ?string}
      */
-    public function importRows(User $user, array $rows, bool $updateExisting): array
+    public function importRows(User $user, array $rows, bool $updateExisting, array $extraColumns = [], int $firstLine = 2): array
     {
         $result = ['added' => 0, 'updated' => 0, 'skipped' => 0, 'messages' => [], 'error' => null];
         $this->niches = Niche::names();
@@ -71,7 +73,8 @@ class ContactImporter
             return $result;
         }
 
-        $columns = $this->columns(array_shift($rows));
+        $columns = $this->columns(array_shift($rows), array_keys($extraColumns));
+        $columns['extra'] = $extraColumns;
         if (! isset($columns['website'])) {
             $result['error'] = 'No "Web Link" column found. The first row must hold the column names, one of them "Web Link" (or "website" / "url" / "domain"). Download the sample sheet to see how.';
 
@@ -84,70 +87,46 @@ class ContactImporter
             return $result;
         }
 
-        $existing = $user->contacts()->get()->keyBy('domain');
-        $seen = [];
-        $alreadySaved = 0;
         $samples = 0;
+        $alreadySaved = 0;
+        $plan = $this->plan($user, $rows, $columns, $updateExisting, $firstLine);
 
-        DB::transaction(function () use ($user, $rows, $columns, $updateExisting, $existing, &$seen, &$result, &$alreadySaved, &$samples) {
-            foreach ($rows as $index => $cells) {
-                $line = $index + 2; // row 1 is the header
+        DB::transaction(function () use ($user, $plan, $firstLine, &$result, &$samples, &$alreadySaved) {
+            foreach ($plan as $index => $row) {
+                $line = $index + $firstLine;
+                $domain = $row['values']['domain'] ?? null;
 
-                if (implode('', $cells) === '') {
-                    continue; // empty line
-                }
-
-                [$values, $notes] = $this->values($cells, $columns);
-
-                if ($values === null) {
+                if ($row['state'] === 'invalid') {
                     $this->note($result, "Row {$line}: skipped, the website is missing or not a web address.");
                     $result['skipped']++;
 
                     continue;
                 }
-
-                $domain = $values['domain'];
-                if (ContactSample::isSample($domain)) {
+                if ($row['state'] === 'sample') {
                     $samples++;
                     $result['skipped']++;
 
                     continue;
                 }
 
-                foreach ($notes as $note) {
+                foreach ($row['notes'] as $note) {
                     $this->note($result, "Row {$line} ({$domain}): {$note}");
                 }
 
-                if (isset($seen[$domain])) {
-                    $this->note($result, "Row {$line}: skipped, {$domain} is already in this file (row {$seen[$domain]}).");
-                    $result['skipped']++;
+                match ($row['state']) {
+                    'duplicate' => $this->note($result, "Row {$line}: skipped, {$domain} is already in this file (row {$row['first']})."),
+                    'new' => $user->contacts()->create(['status' => $row['values']['status'] ?? 'cold'] + $row['values']),
+                    'update' => $this->update($row['contact'], $row['values']),
+                    default => null,
+                };
 
-                    continue;
-                }
-                $seen[$domain] = $line;
-
-                /** @var Contact|null $contact */
-                $contact = $existing->get($domain);
-
-                if ($contact === null) {
-                    $user->contacts()->create(['status' => $values['status'] ?? 'cold'] + $values);
-                    $result['added']++;
-
-                    continue;
-                }
-
-                if (! $updateExisting) {
-                    $result['skipped']++;
-                    $alreadySaved++;
-
-                    continue;
-                }
-
-                // Filled cells replace the saved values; emails are added to the saved ones.
-                $values['emails'] = array_slice(array_values(array_unique([...$contact->emails, ...$values['emails']])), 0, Contact::MAX_EMAILS);
-                unset($values['website'], $values['domain']);
-                $contact->fill(array_filter($values, fn ($value) => $value !== null))->save();
-                $result['updated']++;
+                match ($row['state']) {
+                    'new' => $result['added']++,
+                    'update' => $result['updated']++,
+                    'exists' => [$result['skipped']++, $alreadySaved++],
+                    'empty' => null,
+                    default => $result['skipped']++,
+                };
             }
         });
 
@@ -160,6 +139,132 @@ class ContactImporter
         }
 
         return $result;
+    }
+
+    /**
+     * What importing these rows would do, row by row, without saving anything:
+     * for the review page. Rows are the data rows; the header row is not included.
+     *
+     * @param  list<string>  $header  the column names
+     * @param  list<list<string>>  $rows
+     * @param  array<int, string>  $extraColumns
+     * @return array<int, array{state: string, notes: list<string>, domain: ?string, first?: int}>
+     */
+    public function review(User $user, array $header, array $rows, bool $updateExisting, array $extraColumns = [], int $firstLine = 2): array
+    {
+        $this->niches = Niche::names();
+        $columns = $this->columns($header, array_keys($extraColumns));
+        $columns['extra'] = $extraColumns;
+        if (! isset($columns['website'])) {
+            return [];
+        }
+
+        return array_map(fn (array $row) => [
+            'state' => $row['state'],
+            'notes' => $row['notes'],
+            'domain' => $row['values']['domain'] ?? null,
+        ] + (isset($row['first']) ? ['first' => $row['first']] : []), $this->plan($user, $rows, $columns, $updateExisting, $firstLine));
+    }
+
+    /**
+     * Decides each data row: empty, invalid (no website), sample, duplicate (earlier in
+     * the file), new, exists (already saved, not updated) or update.
+     *
+     * @param  list<list<string>>  $rows
+     * @param  array<string, array<int, int|string>>  $columns
+     * @return array<int, array{state: string, values: array<string, mixed>|null, notes: list<string>, contact?: Contact, first?: int}>
+     */
+    private function plan(User $user, array $rows, array $columns, bool $updateExisting, int $firstLine = 2): array
+    {
+        $existing = $user->contacts()->get()->keyBy('domain');
+        $seen = [];
+        $plan = [];
+
+        foreach ($rows as $index => $cells) {
+            if (implode('', $cells) === '') {
+                $plan[$index] = ['state' => 'empty', 'values' => null, 'notes' => []];
+
+                continue;
+            }
+
+            [$values, $notes] = $this->values($cells, $columns);
+            if ($values === null) {
+                $plan[$index] = ['state' => 'invalid', 'values' => null, 'notes' => []];
+
+                continue;
+            }
+
+            $domain = $values['domain'];
+            if (ContactSample::isSample($domain)) {
+                $plan[$index] = ['state' => 'sample', 'values' => $values, 'notes' => []];
+
+                continue;
+            }
+
+            if (isset($seen[$domain])) {
+                $plan[$index] = ['state' => 'duplicate', 'values' => $values, 'notes' => $notes, 'first' => $seen[$domain] + $firstLine];
+
+                continue;
+            }
+            $seen[$domain] = $index;
+
+            /** @var Contact|null $contact */
+            $contact = $existing->get($domain);
+            $plan[$index] = match (true) {
+                $contact === null => ['state' => 'new', 'values' => $values, 'notes' => $notes],
+                ! $updateExisting => ['state' => 'exists', 'values' => $values, 'notes' => $notes],
+                default => ['state' => 'update', 'values' => $values, 'notes' => $notes, 'contact' => $contact],
+            };
+        }
+
+        return $plan;
+    }
+
+    /**
+     * Filled cells replace the saved values; emails and own fields are added to the saved ones.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private function update(Contact $contact, array $values): void
+    {
+        $values['emails'] = array_slice(array_values(array_unique([...$contact->emails, ...$values['emails']])), 0, Contact::MAX_EMAILS);
+        if ($values['extra'] !== null) {
+            $values['extra'] = Contact::cleanExtra(array_merge($contact->extraFields(), $values['extra']));
+        }
+        unset($values['website'], $values['domain']);
+        $contact->fill(array_filter($values, fn ($value) => $value !== null))->save();
+    }
+
+    /**
+     * The field a column name stands for ("Web Link" → website, "Email 2" → emails), or null.
+     */
+    public static function fieldFor(string $header): ?string
+    {
+        $key = preg_replace('/[^a-z0-9]/', '', strtolower($header)) ?? '';
+        if ($key === '') {
+            return null;
+        }
+        $numbered = preg_replace('/\d+$/', '', $key) ?? $key;
+        if (in_array($key, self::COLUMNS['emails'], true) || ($numbered !== $key && in_array($numbered, self::COLUMNS['emails'], true))) {
+            return 'emails';
+        }
+        foreach (self::COLUMNS as $field => $aliases) {
+            if (in_array($key, $aliases, true)) {
+                return $field;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Rows of a CSV / semicolon / tab separated text.
+     *
+     * @return list<list<string>>
+     */
+    public function textRows(string $text): array
+    {
+        return $this->rows($text);
     }
 
     /**
@@ -201,13 +306,17 @@ class ContactImporter
 
     /**
      * @param  list<string>  $header
+     * @param  list<int>  $skip  columns that are own fields
      * @return array<string, list<int>> field => column indexes (one per field, except emails: every email column)
      */
-    private function columns(array $header): array
+    private function columns(array $header, array $skip = []): array
     {
         $columns = [];
 
         foreach ($header as $index => $name) {
+            if (in_array($index, $skip, true)) {
+                continue;
+            }
             $key = preg_replace('/[^a-z0-9]/', '', strtolower($name)) ?? '';
 
             // "Email 1", "Email 2", ...: every one of them holds emails.
@@ -232,7 +341,7 @@ class ContactImporter
 
     /**
      * @param  list<string>  $cells
-     * @param  array<string, list<int>>  $columns
+     * @param  array<string, array<int, int|string>>  $columns
      * @return array{0: array<string, mixed>|null, 1: list<string>}
      */
     private function values(array $cells, array $columns): array
@@ -267,7 +376,14 @@ class ContactImporter
             'link_type' => ContactData::linkType($cell('link_type')),
             'status' => ContactData::status($cell('status')),
             'notes' => ContactData::label($cell('notes'), 2000),
+            'extra' => null,
         ];
+
+        $extra = [];
+        foreach ($columns['extra'] ?? [] as $index => $name) {
+            $extra[(string) $name] = (string) ($cells[$index] ?? '');
+        }
+        $values['extra'] = Contact::cleanExtra($extra);
 
         foreach (['da' => 'DA', 'dr' => 'DR', 'spam_score' => 'spam score', 'performance' => 'performance'] as $field => $label) {
             $raw = $cell($field);

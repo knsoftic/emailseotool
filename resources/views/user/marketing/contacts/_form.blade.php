@@ -144,4 +144,35 @@
                   @class(['form-control', 'is-invalid' => $errors->has('notes')])>{{ old('notes', $contact->notes) }}</textarea>
         @error('notes') <div class="invalid-feedback">{{ $message }}</div> @enderror
     </div>
+
+    @php
+        $extraRows = old('extra_names') !== null
+            ? collect(old('extra_names', []))->map(fn ($name, $i) => [$name, old('extra_values')[$i] ?? ''])->values()->all()
+            : collect($contact->extraFields())->map(fn ($value, $name) => [$name, $value])->values()->all();
+    @endphp
+    <div class="col-12">
+        <span class="form-label d-block mb-0">Your own fields</span>
+        <div class="form-text mt-0 mb-2">Anything else you track for this site, for example "Payment" → "PayPal" or "Turnaround" → "3 days". Up to {{ \App\Models\Contact::MAX_EXTRA }}.</div>
+        <div data-extra-fields>
+            @foreach ($extraRows as [$name, $value])
+                @include('user.marketing.contacts._extra-field', ['name' => $name, 'value' => $value])
+            @endforeach
+        </div>
+        <template data-extra-template>
+            @include('user.marketing.contacts._extra-field', ['name' => '', 'value' => ''])
+        </template>
+        <datalist id="extra-field-names">
+            @foreach ($extraNames as $known)
+                <option value="{{ $known }}">
+            @endforeach
+        </datalist>
+        @error('extra') <div class="text-danger small mb-2">{{ $message }}</div> @enderror
+        <button type="button" class="btn btn-sm btn-outline-primary" data-add-field>
+            <i class="bi bi-plus-lg me-1"></i> Add field
+        </button>
+    </div>
 </div>
+
+@push('scripts')
+    <script src="{{ \App\Support\Asset::url('js/contact-fields.js') }}"></script>
+@endpush

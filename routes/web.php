@@ -72,6 +72,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/contacts/import', [ContactImportController::class, 'create'])->name('contacts.import');
         Route::post('/contacts/import', [ContactImportController::class, 'store'])
             ->middleware('throttle:10,1')->name('contacts.import.store');
+        Route::get('/contacts/import/review', [ContactImportController::class, 'review'])->name('contacts.import.review');
+        Route::put('/contacts/import/review', [ContactImportController::class, 'update'])
+            ->middleware('throttle:20,1')->name('contacts.import.update');
+        Route::delete('/contacts/import/review', [ContactImportController::class, 'discard'])->name('contacts.import.discard');
         Route::get('/contacts/sample.xlsx', [ContactImportController::class, 'sample'])->name('contacts.sample');
         Route::get('/contacts/sample.csv', [ContactImportController::class, 'sampleCsv'])->name('contacts.sample-csv');
         Route::get('/contacts/{contact}/edit', [ContactController::class, 'edit'])->whereNumber('contact')->name('contacts.edit');

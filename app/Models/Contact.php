@@ -29,6 +29,9 @@ class Contact extends Model
 
     public const MAX_EMAILS = 10;
 
+    /** The user's own fields on one contact. */
+    public const MAX_EXTRA = 20;
+
     /**
      * @var list<string>
      */
@@ -50,6 +53,7 @@ class Contact extends Model
         'post_type',
         'status',
         'notes',
+        'extra',
         'unsubscribed_at',
     ];
 
@@ -67,7 +71,39 @@ class Contact extends Model
             'traffic' => 'integer',
             'price' => 'decimal:2',
             'unsubscribed_at' => 'datetime',
+            'extra' => 'array',
         ];
+    }
+
+    /**
+     * The user's own fields, name => value.
+     *
+     * @return array<string, string>
+     */
+    public function extraFields(): array
+    {
+        return array_filter((array) $this->extra, fn ($value, $name) => is_string($name) && $name !== '' && (string) $value !== '', ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * Cleans own fields: trimmed names (max 40) and values (max 500), empty ones
+     * dropped, at most MAX_EXTRA. Null when nothing is left.
+     *
+     * @param  array<mixed, mixed>  $fields
+     * @return array<string, string>|null
+     */
+    public static function cleanExtra(array $fields): ?array
+    {
+        $clean = [];
+        foreach ($fields as $name => $value) {
+            $name = mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $name) ?? ''), 0, 40);
+            $value = mb_substr(trim(preg_replace('/[ \t]+/u', ' ', (string) $value) ?? ''), 0, 500);
+            if ($name !== '' && $value !== '' && count($clean) < self::MAX_EXTRA) {
+                $clean[$name] = $value;
+            }
+        }
+
+        return $clean === [] ? null : $clean;
     }
 
     public function postTypeLabel(): ?string
