@@ -7,7 +7,7 @@
         <div class="auth-card">
             <div class="text-center mb-4">
                 <span class="brand-mark brand-mark-lg mb-3"><i class="bi bi-envelope-paper-fill"></i></span>
-                <h1 class="h4 fw-bold mb-1">{{ config('app.name') }}</h1>
+                <h1 class="auth-title">{{ config('app.name') }}</h1>
                 <p class="text-body-secondary mb-0">@yield('subtitle')</p>
             </div>
 

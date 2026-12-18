@@ -72,7 +72,7 @@
                     <div class="card-body py-3 d-flex gap-3 align-items-center">
                         <span class="stat-icon text-{{ $color }}"><i class="bi {{ $icon }} fs-4"></i></span>
                         <div class="min-w-0">
-                            <div class="fs-4 fw-semibold lh-1">{{ number_format($value) }}</div>
+                            <div class="review-count">{{ number_format($value) }}</div>
                             <div class="small fw-semibold">{{ $label }}</div>
                             <div class="small text-body-secondary text-truncate">{{ $hint }}</div>
                         </div>
