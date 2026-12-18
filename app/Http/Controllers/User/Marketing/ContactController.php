@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Contact;
 use App\Models\User;
 use App\Services\Marketing\ContactData;
+use App\Support\Activity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -71,6 +72,7 @@ class ContactController extends Controller
         /** @var User $user */
         $user = $request->user();
         $contact = $user->contacts()->create($this->validated($request, $user));
+        Activity::record($user, 'contact.created', "Added contact {$contact->domain}");
 
         if ($request->boolean('add_another')) {
             return redirect()->route('marketing.contacts.create')->with('success', "{$contact->domain} added. Add the next one.");
@@ -91,6 +93,7 @@ class ContactController extends Controller
         $this->own($request, $contact);
 
         $contact->update($this->validated($request, $request->user(), $contact));
+        Activity::record($request->user(), 'contact.updated', "Edited contact {$contact->domain}");
 
         return redirect()->to($this->backUrl($request))->with('success', "{$contact->domain} saved.");
     }
@@ -100,6 +103,7 @@ class ContactController extends Controller
         $this->own($request, $contact);
 
         $contact->delete();
+        Activity::record($request->user(), 'contact.deleted', "Deleted contact {$contact->domain}");
 
         return redirect()->to($this->backUrl($request))->with('success', "{$contact->domain} deleted.");
     }
@@ -120,6 +124,7 @@ class ContactController extends Controller
         $query = $user->contacts()->whereIn('id', $data['ids']); // never another user's rows
         $count = $query->count();
         $label = $count === 1 ? '1 contact' : "{$count} contacts";
+        $domains = (clone $query)->orderBy('domain')->limit(5)->pluck('domain')->implode(', ').($count > 5 ? ', …' : '');
 
         if ($data['action'] === 'delete') {
             $query->delete();
@@ -127,6 +132,10 @@ class ContactController extends Controller
         } else {
             $query->update(['status' => $data['action'], 'updated_at' => now()]);
             $message = "{$label} marked ".ucfirst($data['action']).'.';
+        }
+
+        if ($count > 0) {
+            Activity::record($user, $data['action'] === 'delete' ? 'contact.deleted' : 'contact.updated', rtrim($message, '.').": {$domains}");
         }
 
         return redirect()->to($this->backUrl($request))->with('success', $message);

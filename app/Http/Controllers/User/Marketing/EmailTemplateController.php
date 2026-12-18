@@ -5,8 +5,10 @@ namespace App\Http\Controllers\User\Marketing;
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
 use App\Models\EmailTemplate;
+use App\Services\Marketing\TemplatePreview;
 use App\Services\Marketing\TemplateRenderer;
 use App\Services\Webmail\HtmlCleaner;
+use App\Support\Activity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -47,6 +49,7 @@ class EmailTemplateController extends Controller
     public function store(Request $request, HtmlCleaner $cleaner): RedirectResponse
     {
         $template = $request->user()->emailTemplates()->create($this->validated($request, $cleaner));
+        Activity::record($request->user(), 'template.created', "Created template \"{$template->name}\"");
 
         return redirect()->route('marketing.templates.edit', $template)->with('success', 'Template saved.');
     }
@@ -70,6 +73,7 @@ class EmailTemplateController extends Controller
         $this->own($request, $template);
 
         $template->update($this->validated($request, $cleaner, $template));
+        Activity::record($request->user(), 'template.updated', "Edited template \"{$template->name}\"");
 
         return redirect()->route('marketing.templates.edit', $template)->with('success', 'Template saved.');
     }
@@ -79,6 +83,7 @@ class EmailTemplateController extends Controller
         $this->own($request, $template);
 
         $template->delete();
+        Activity::record($request->user(), 'template.deleted', "Deleted template \"{$template->name}\"");
 
         return redirect()->route('marketing.templates.index')->with('success', "Template \"{$template->name}\" deleted.");
     }
@@ -87,7 +92,7 @@ class EmailTemplateController extends Controller
      * The template filled in for a contact (?contact=ID) or with sample values,
      * as a document for the sandboxed preview frame. Scripts cannot run in it.
      */
-    public function preview(Request $request, EmailTemplate $template, TemplateRenderer $renderer, HtmlCleaner $cleaner): Response
+    public function preview(Request $request, EmailTemplate $template, TemplatePreview $preview): Response
     {
         $this->own($request, $template);
 
@@ -98,23 +103,7 @@ class EmailTemplateController extends Controller
                 ->firstOrFail();
         }
 
-        $email = $renderer->render($template, $contact, $request->user());
-        $subject = htmlspecialchars($email['subject'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-
-        $document = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Preview</title>'
-            .'<style>html,body{margin:0;padding:0;}body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.5;color:#212529;background:#fff;word-wrap:break-word;overflow-wrap:anywhere;padding:12px 14px;}'
-            .'.subject{font-weight:600;font-size:15px;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid #dee2e6;}.subject span{font-weight:400;color:#6c757d;}'
-            .'img{max-width:100%;height:auto;}table{max-width:100%;}blockquote{margin:0 0 0 .8ex;border-left:2px solid #ccc;padding-left:1ex;color:#555;}</style>'
-            .'</head><body><div class="subject"><span>Subject:</span> '.$subject.'</div>'
-            .$cleaner->clean($email['html'])
-            .'</body></html>';
-
-        return response($document, 200, [
-            'Content-Type' => 'text/html; charset=UTF-8',
-            'X-Content-Type-Options' => 'nosniff',
-            'Content-Security-Policy' => "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return $preview->response($template, $contact, $request->user());
     }
 
     /** Another user's template does not exist for this user. */

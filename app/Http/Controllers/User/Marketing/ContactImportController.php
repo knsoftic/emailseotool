@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User\Marketing;
 
 use App\Http\Controllers\Controller;
 use App\Services\Marketing\ContactImporter;
+use App\Support\Activity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -55,6 +56,8 @@ class ContactImportController extends Controller
             $result['updated'] ? "{$result['updated']} updated" : null,
             $result['skipped'] ? "{$result['skipped']} skipped" : null,
         ])->filter()->implode(', ');
+
+        Activity::record($request->user(), 'contact.imported', 'Imported contacts: '.($summary ?: 'nothing to import'));
 
         return redirect()->route('marketing.contacts.import')
             ->with($result['added'] + $result['updated'] > 0 ? 'success' : 'error', 'Import finished: '.($summary ?: 'nothing to import').'.')

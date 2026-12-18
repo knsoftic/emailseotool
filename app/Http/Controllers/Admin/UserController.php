@@ -82,6 +82,9 @@ class UserController extends Controller
             'sentToday' => $usage->sendingUsedToday(),
             'sentTotal' => $usage->sent(),
             'receivedTotal' => $usage->received(),
+            'contactCounts' => $user->contacts()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status')->map(fn ($n) => (int) $n),
+            'templatesCount' => $user->emailTemplates()->count(),
+            'recentActivity' => $user->activityLogs()->orderByDesc('created_at')->orderByDesc('id')->limit(8)->get(),
         ]);
     }
 

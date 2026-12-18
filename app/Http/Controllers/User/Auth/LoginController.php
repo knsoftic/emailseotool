@@ -5,6 +5,7 @@ namespace App\Http\Controllers\User\Auth;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Activity;
 use App\Support\Impersonation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,6 +52,7 @@ class LoginController extends Controller
             'last_login_at' => now(),
             'last_login_ip' => $request->ip(),
         ])->save();
+        Activity::record($user, 'login', 'Logged in');
 
         return redirect()->intended(route('dashboard'));
     }

@@ -88,6 +88,11 @@ class User extends Authenticatable
         return $this->hasMany(EmailTemplate::class);
     }
 
+    public function activityLogs(): HasMany
+    {
+        return $this->hasMany(ActivityLog::class);
+    }
+
     /**
      * Preferences; an unsaved default row when the user never changed them.
      *

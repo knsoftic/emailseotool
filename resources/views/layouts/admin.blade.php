@@ -26,6 +26,9 @@
                     <a href="{{ route('admin.users.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.users.*')])>
                         <i class="bi bi-people"></i> Users
                     </a>
+                    <a href="{{ route('admin.activity.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.activity.*')])>
+                        <i class="bi bi-activity"></i> Student Activity
+                    </a>
                     <a href="{{ route('admin.email-accounts.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.email-accounts.*')])>
                         <i class="bi bi-envelope-at"></i> Email Accounts
                     </a>

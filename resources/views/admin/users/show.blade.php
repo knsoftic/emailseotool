@@ -119,6 +119,46 @@
         </div>
     </div>
 
+    <div class="row g-3 mb-3">
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header">Outreach</div>
+                <div class="card-body">
+                    <div class="d-flex justify-content-between mb-2"><span class="text-body-secondary">Contacts</span><span class="fw-semibold">{{ number_format($contactCounts->sum()) }}</span></div>
+                    <div class="d-flex flex-wrap gap-1 mb-3">
+                        @foreach (\App\Models\Contact::STATUSES as $status)
+                            <a href="{{ route('admin.users.contacts', [$user, 'status' => $status]) }}" class="text-decoration-none">
+                                @include('user.marketing.contacts._status', ['status' => $status])
+                                <span class="small text-body">{{ number_format($contactCounts[$status] ?? 0) }}</span>
+                            </a>
+                        @endforeach
+                    </div>
+                    <div class="d-flex justify-content-between mb-3"><span class="text-body-secondary">Templates</span><span class="fw-semibold">{{ number_format($templatesCount) }}</span></div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="{{ route('admin.users.contacts', $user) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-person-lines-fill me-1"></i> Contacts</a>
+                        <a href="{{ route('admin.users.templates', $user) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-earmark-richtext me-1"></i> Templates</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Recent activity</span>
+                    <a href="{{ route('admin.activity.index', ['user' => $user->id]) }}#activity" class="small fw-semibold text-decoration-none">All activity <i class="bi bi-arrow-right"></i></a>
+                </div>
+                @if ($recentActivity->isEmpty())
+                    <div class="empty-state"><i class="bi bi-moon"></i>No activity yet: {{ $user->name }} has not logged in or changed anything since activity tracking started.</div>
+                @else
+                    <ul class="list-group list-group-flush">
+                        @foreach ($recentActivity as $log)
+                            @include('admin.activity._feed', ['log' => $log, 'showUser' => false])
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+        </div>
+    </div>
     <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span>Email accounts ({{ $user->emailAccounts->count() }})</span>
