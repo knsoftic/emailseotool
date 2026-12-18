@@ -95,5 +95,5 @@
 @endsection
 
 @push('scripts')
-    <script src="{{ asset('js/contacts.js') }}"></script>
+    <script src="{{ \App\Support\Asset::url('js/contacts.js') }}"></script>
 @endpush

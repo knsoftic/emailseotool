@@ -191,4 +191,18 @@ class EmailTemplateTest extends TestCase
         $this->assertSame('there & a.test {{nope}}', $filled['subject']);
         $this->assertSame('<p>there Food &amp; drink {{nope}}</p>', $filled['html']);
     }
+
+    public function test_placeholder_menu_does_not_share_the_editor_hint_attribute(): void
+    {
+        // Quill puts its empty-editor hint in data-placeholder on the editor itself; the
+        // insert menu must use its own attribute or every click in the editor inserts text.
+        $this->actingAs($this->user)->get(route('marketing.templates.create'))->assertOk()
+            ->assertSee('data-insert-tag="{{name}}"', false)
+            ->assertDontSee('data-placeholder="{{', false)
+            ->assertSee('js/template-editor.js?v=', false);
+
+        $script = (string) file_get_contents(public_path('js/template-editor.js'));
+        $this->assertStringContainsString("querySelectorAll('[data-insert-tag]')", $script);
+        $this->assertStringNotContainsString("querySelectorAll('[data-placeholder]')", $script);
+    }
 }

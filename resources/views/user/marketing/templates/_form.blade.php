@@ -9,7 +9,7 @@
 
 @push('scripts')
     <script src="{{ asset('vendor/quill/quill.js') }}"></script>
-    <script src="{{ asset('js/template-editor.js') }}"></script>
+    <script src="{{ \App\Support\Asset::url('js/template-editor.js') }}"></script>
 @endpush
 
 <form method="POST" action="{{ $action }}" data-template-form>
@@ -42,7 +42,7 @@
                         @foreach ($placeholders as $key => $label)
                             @php($tag = '{'.'{'.$key.'}'.'}')
                             <li>
-                                <button type="button" class="dropdown-item d-flex justify-content-between gap-3" data-placeholder="{{ $tag }}">
+                                <button type="button" class="dropdown-item d-flex justify-content-between gap-3" data-insert-tag="{{ $tag }}">
                                     <code>{{ $tag }}</code>
                                     <span class="small text-body-secondary">{{ $label }}</span>
                                 </button>

@@ -19,7 +19,7 @@
 
 @push('scripts')
     <script src="{{ asset('vendor/quill/quill.js') }}"></script>
-    <script src="{{ asset('js/compose.js') }}"></script>
+    <script src="{{ \App\Support\Asset::url('js/compose.js') }}"></script>
 @endpush
 
 @section('mail')

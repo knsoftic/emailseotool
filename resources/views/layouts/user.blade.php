@@ -102,5 +102,5 @@
 @endsection
 
 @push('scripts')
-    <script src="{{ asset('js/webmail.js') }}"></script>
+    <script src="{{ \App\Support\Asset::url('js/webmail.js') }}"></script>
 @endpush

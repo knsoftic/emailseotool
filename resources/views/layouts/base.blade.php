@@ -19,14 +19,14 @@
     </script>
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ \App\Support\Asset::url('css/app.css') }}">
     @stack('styles')
 </head>
 <body class="@yield('body-class')" @isset($themeSaveUrl) data-theme-url="{{ $themeSaveUrl }}" @endisset>
     @yield('body')
 
     <script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
-    <script src="{{ asset('js/app.js') }}"></script>
+    <script src="{{ \App\Support\Asset::url('js/app.js') }}"></script>
     @stack('scripts')
 </body>
 </html>

@@ -77,6 +77,14 @@
             target = 'editor';
         }
     });
+    // Typing moves the cursor without a selection-change: read its place when the
+    // editor loses focus (opening the placeholder menu), while it is still known.
+    quill.root.addEventListener('blur', function () {
+        var range = quill.getSelection();
+        if (range) {
+            editorRange = range;
+        }
+    });
     subject.addEventListener('focus', function () { target = 'subject'; });
 
     var insertInSubject = function (tag) {
@@ -89,7 +97,7 @@
     };
 
     var insertInEditor = function (tag) {
-        var range = editorRange || { index: Math.max(0, quill.getLength() - 1), length: 0 };
+        var range = (quill.hasFocus() && quill.getSelection()) || editorRange || { index: Math.max(0, quill.getLength() - 1), length: 0 };
         if (range.length) {
             quill.deleteText(range.index, range.length, 'user');
         }
@@ -97,11 +105,13 @@
         quill.setSelection(range.index + tag.length, 0, 'user');
     };
 
-    Array.prototype.forEach.call(form.querySelectorAll('[data-placeholder]'), function (button) {
+    // Not [data-placeholder]: Quill keeps its empty-editor hint in that attribute on
+    // the editor itself, which would turn every click in the editor into an insert.
+    Array.prototype.forEach.call(form.querySelectorAll('[data-insert-tag]'), function (button) {
         // Keep the focus (and the cursor) where it is.
         button.addEventListener('mousedown', function (event) { event.preventDefault(); });
         button.addEventListener('click', function () {
-            var tag = button.getAttribute('data-placeholder');
+            var tag = button.getAttribute('data-insert-tag');
             if (target === 'subject') {
                 insertInSubject(tag);
             } else {
