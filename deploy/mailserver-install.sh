@@ -306,7 +306,9 @@ smtpd_helo_restrictions = permit_mynetworks, permit_sasl_authenticated,
 smtpd_sender_restrictions = permit_mynetworks, reject_non_fqdn_sender, reject_unknown_sender_domain
 smtpd_data_restrictions = reject_unauth_pipelining
 
-# Daily sending limit: the app's policy service (master.cf "$POLICY")
+# Daily sending limit: the app's policy service (master.cf "$POLICY").
+# It runs with pcre.jit=0: programs Postfix starts may not allocate executable
+# memory, and PHP's PCRE JIT then fails ("Server configuration problem").
 hunario_eod_restrictions = check_policy_service unix:private/$POLICY
 ${POLICY}_time_limit = 3600s
 
@@ -367,7 +369,7 @@ $SUBMIT_OPTS
   -o smtpd_tls_wrappermode=yes
 $SUBMIT_OPTS
 $POLICY unix  -       n       n       -       0       spawn
-  user=www argv=$PHP -d disable_functions= $SITE/artisan mail:policy
+  user=www argv=$PHP -d disable_functions= -d pcre.jit=0 $SITE/artisan mail:policy
 # END hunario-mail
 MCF
 
