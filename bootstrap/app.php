@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,6 +23,9 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware) use ($isAdminArea): void {
+        // HTTPS redirect and browser security headers on every response.
+        $middleware->prepend(SecurityHeaders::class);
+
         $middleware->alias([
             'active' => EnsureAccountIsActive::class,
         ]);
