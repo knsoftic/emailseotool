@@ -113,10 +113,11 @@ webmail tests above cover the same IMAP and SMTP paths on the real server.
 
 ## Still open on the server
 
-- **Reverse DNS (PTR):** Hostinger hPanel → VPS → Settings → PTR, set
-  187.77.138.214 to `mail.hunario.com`. Gmail already delivers to the Inbox, but
-  other providers trust the server more with it.
 - **VPS renewal:** the Hostinger plan ends on 19 December 2026.
+
+Reverse DNS is set: Google, Cloudflare and Quad9 DNS all answer
+`187.77.138.214 → mail.hunario.com`, and `mail.hunario.com` points back to
+187.77.138.214. The admin dashboard no longer lists it as pending.
 
 The test emails are left in the two mailboxes and in Gmail; they can be deleted
 from the webmail at any time.
