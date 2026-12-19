@@ -426,7 +426,7 @@ class CampaignTest extends TestCase
         app(CampaignSender::class)->run();
         $this->assertCount(1, $this->webmail->transport->sent);
 
-        $this->post(route('marketing.campaigns.cancel', $campaign))->assertSessionHas('success', 'Campaign stopped. 1 emails that were still waiting will not be sent.');
+        $this->post(route('marketing.campaigns.cancel', $campaign))->assertSessionHas('success', 'Campaign stopped. 1 email that was still waiting will not be sent.');
         $this->assertSame(Campaign::STATUS_CANCELLED, $campaign->fresh()->status);
         $this->assertSame(['cancelled', 'sent'], $campaign->recipients()->orderBy('status')->pluck('status')->all());
 

@@ -32,5 +32,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('login', function (Request $request) {
             return Limit::perMinute(5)->by(Str::lower((string) $request->input('email')).'|'.$request->ip());
         });
+
+        // Two-factor code after the password: 6 tries per minute per session + IP
+        // (the pending login itself also ends after 5 wrong codes).
+        RateLimiter::for('two-factor', function (Request $request) {
+            return Limit::perMinute(6)->by($request->session()->getId().'|'.$request->ip());
+        });
     }
 }

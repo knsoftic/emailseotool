@@ -202,3 +202,40 @@ Defaults fit the server the Phase 4 script built; set these only to change them.
 | "Sending is turned off for this mailbox" | Admin → Email Accounts → SMTP access |
 | Sending shows another mail server refusal | The message is Postfix's own answer; `tail -f /var/log/hunario-mail.log` |
 | "Content too large" when sending | `post_max_size` and nginx `client_max_body_size` (C1) |
+
+## D. Plans (Phase 7)
+
+No server setup or third-party service. Admin panel → **Plans**: a plan has a
+storage limit, a daily sending limit and a length in days (or no end date).
+
+- Give a plan on the user's page (**Give a plan or renew**), or choose one when
+  adding a user. Its limits replace the user's limits and the account expiry
+  moves to the end of the plan.
+- The same plan again while it still runs is a renewal: the days are added to
+  the current end date. After the end date the user cannot log in until a plan
+  is given again (or the expiry is changed by hand).
+- Editing a plan can also give the new limits to its users (tick the box).
+  Deleting a plan leaves its users' limits and end dates as they are.
+- Payments are not taken online; the plan's note can hold the price.
+
+## E. Two-factor login (Phase 8)
+
+No server setup: the codes are made on the phone and checked by the app (time
+based, RFC 6238), so the **server clock must be right** (`timedatectl` should
+show "System clock synchronized: yes").
+
+- Users: sidebar → **Two-factor login**. Admins: the same in the admin panel.
+  Scan the QR code with Google Authenticator, Microsoft Authenticator or a
+  similar app, enter the code, and keep the 8 recovery codes.
+- After the password, the login asks for the code. 5 wrong codes, or 5 minutes,
+  and the login starts again. Each code works once; each recovery code once.
+- A user who lost the phone and the recovery codes: admin panel → the user's
+  page → Two-factor login → **Turn off**.
+- An admin who lost them: on the server
+
+  ```bash
+  cd /www/wwwroot/hunario.com
+  runuser -u www -- /www/server/php/84/bin/php -d disable_functions= artisan two-factor:off admin@example.com --admin
+  ```
+
+  (without `--admin` for a user).

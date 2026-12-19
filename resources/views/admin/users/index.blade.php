@@ -67,6 +67,9 @@
                             <td class="text-nowrap small">
                                 {{ \App\Support\Format::megabytes((int) $user->email_accounts_sum_quota_mb) }}
                                 <span class="text-body-secondary">of {{ \App\Support\Format::megabytes($user->storage_limit_mb) }}</span>
+                                @if ($user->plan)
+                                    <div class="text-body-secondary"><i class="bi bi-box-seam me-1"></i>{{ $user->plan->name }}</div>
+                                @endif
                             </td>
                             <td><x-status-badge :status="$user->status()" /></td>
                             <td class="text-body-secondary text-nowrap">{{ $user->created_at->format('d M Y') }}</td>

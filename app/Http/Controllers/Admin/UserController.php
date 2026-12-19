@@ -3,14 +3,18 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Plan;
 use App\Models\User;
+use App\Services\Auth\TwoFactor;
 use App\Services\Mail\MailboxCleaner;
 use App\Services\Mail\MailServerException;
+use App\Services\PlanAssigner;
 use App\Services\UserUsage;
 use App\Support\MailboxPassword;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -30,6 +34,7 @@ class UserController extends Controller
         $users = User::query()
             ->withCount('emailAccounts')
             ->withSum('emailAccounts', 'quota_mb')
+            ->with('plan')
             ->when($search, fn ($query) => $query->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('email', 'like', "%{$search}%")
@@ -52,17 +57,27 @@ class UserController extends Controller
             'is_active' => true,
             'storage_limit_mb' => config('mailserver.defaults.user_storage_mb'),
             'daily_send_limit' => config('mailserver.defaults.user_daily_send_limit'),
-        ])]);
+        ]), 'plans' => Plan::query()->orderBy('storage_limit_mb')->orderBy('name')->get()]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, PlanAssigner $plans): RedirectResponse
     {
         $data = $this->validated($request);
+        $request->validate(['plan_id' => ['nullable', 'integer', 'exists:plans,id']], ['plan_id.exists' => 'This plan no longer exists.']);
+        $plan = $request->filled('plan_id') ? Plan::find($request->integer('plan_id')) : null;
 
         $generated = blank($data['password'] ?? null);
         $password = $generated ? MailboxPassword::generate(12) : $data['password'];
 
-        $user = User::create(['password' => $password] + $data);
+        // With a plan, its limits and end date replace the ones typed in the form.
+        $user = DB::transaction(function () use ($data, $password, $plan, $plans) {
+            $user = User::create(['password' => $password] + $data);
+            if ($plan !== null) {
+                $plans->give($user, $plan);
+            }
+
+            return $user;
+        });
 
         return redirect()->route('admin.users.show', $user)
             ->with('success', "User {$user->name} created. They log in at ".route('login').'.')
@@ -71,7 +86,7 @@ class UserController extends Controller
 
     public function show(User $user): View
     {
-        $user->load(['emailAccounts' => fn ($query) => $query->with('domain')->orderBy('email')]);
+        $user->load(['plan', 'emailAccounts' => fn ($query) => $query->with('domain')->orderBy('email')]);
 
         $usage = UserUsage::for($user);
 
@@ -85,7 +100,27 @@ class UserController extends Controller
             'contactCounts' => $user->contacts()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status')->map(fn ($n) => (int) $n),
             'templatesCount' => $user->emailTemplates()->count(),
             'recentActivity' => $user->activityLogs()->orderByDesc('created_at')->orderByDesc('id')->limit(8)->get(),
+            'plans' => Plan::query()->orderBy('storage_limit_mb')->orderBy('name')->get(),
         ]);
+    }
+
+    /** Give a plan, or renew the current one (see PlanAssigner). */
+    public function givePlan(Request $request, User $user, PlanAssigner $plans): RedirectResponse
+    {
+        $request->validate(['plan_id' => ['required', 'integer', 'exists:plans,id']], [
+            'plan_id.required' => 'Choose a plan.',
+            'plan_id.exists' => 'This plan no longer exists.',
+        ]);
+        $plan = Plan::findOrFail($request->integer('plan_id'));
+
+        $renewal = $plans->isRenewal($user, $plan);
+        $plans->give($user, $plan);
+
+        $until = $user->expires_at ? 'until '.$user->expires_at->format('d M Y') : 'with no end date';
+
+        return redirect()->route('admin.users.show', $user)->with('success', $renewal
+            ? "{$user->name}'s plan \"{$plan->name}\" renewed {$until}."
+            : "{$user->name} is now on the plan \"{$plan->name}\" {$until}.");
     }
 
     public function edit(User $user): View
@@ -137,6 +172,18 @@ class UserController extends Controller
         return back()->with('success', $user->is_active
             ? "{$user->name} is active again and can log in."
             : "{$user->name} is suspended and has been logged out of the user panel.");
+    }
+
+    /** For a user who lost their phone and their recovery codes. */
+    public function disableTwoFactor(User $user, TwoFactor $twoFactor): RedirectResponse
+    {
+        if (! $user->hasTwoFactor()) {
+            return back()->with('error', "{$user->name} does not use two-factor login.");
+        }
+
+        $twoFactor->disable($user);
+
+        return back()->with('success', "Two-factor login turned off for {$user->name}. They sign in with their password and can set it up again.");
     }
 
     /** New random login password, shown once. */

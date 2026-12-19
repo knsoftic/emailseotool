@@ -59,6 +59,9 @@
                     <a href="{{ route('password.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('password.*')])>
                         <i class="bi bi-shield-lock"></i> Change Password
                     </a>
+                    <a href="{{ route('two-factor.show') }}" @class(['sidebar-link', 'active' => request()->routeIs('two-factor.*')])>
+                        <i class="bi bi-shield-check"></i> Two-factor login
+                    </a>
                 </nav>
 
                 <div class="sidebar-footer">Signed in as {{ $user->email }}</div>

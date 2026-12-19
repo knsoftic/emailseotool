@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasTwoFactor;
 use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -17,7 +19,7 @@ use Illuminate\Notifications\Notifiable;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, HasTwoFactor, Notifiable;
 
     /**
      * @var list<string>
@@ -29,6 +31,7 @@ class User extends Authenticatable
         'phone',
         'password',
         'is_active',
+        'plan_id',
         'storage_limit_mb',
         'daily_send_limit',
         'expires_at',
@@ -53,11 +56,41 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'plan_id' => 'integer',
             'storage_limit_mb' => 'integer',
             'daily_send_limit' => 'integer',
             'expires_at' => 'datetime',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Subscription plan (Phase 7); null = limits set by hand.
+     *
+     * @return BelongsTo<Plan, $this>
+     */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
+    }
+
+    /** The admin changed the storage or sending limit by hand after giving the plan. */
+    public function limitsDifferFromPlan(): bool
+    {
+        return $this->plan !== null && (
+            $this->storage_limit_mb !== $this->plan->storage_limit_mb
+            || $this->daily_send_limit !== $this->plan->daily_send_limit
+        );
+    }
+
+    /** Days until the account expires (0 = today), or null when it never does or already has. */
+    public function daysLeft(): ?int
+    {
+        if ($this->expires_at === null || $this->isExpired()) {
+            return null;
+        }
+
+        return (int) now()->startOfDay()->diffInDays($this->expires_at->copy()->startOfDay());
     }
 
     /**

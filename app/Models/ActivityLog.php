@@ -17,6 +17,7 @@ class ActivityLog extends Model
         'login' => 'Logins',
         'contact' => 'Contacts',
         'template' => 'Templates',
+        'security' => 'Security',
     ];
 
     protected $fillable = ['action', 'description', 'by_admin'];
@@ -42,6 +43,7 @@ class ActivityLog extends Model
             str_ends_with($this->action, 'deleted') => 'bi-trash',
             str_starts_with($this->action, 'contact') => 'bi-person-lines-fill',
             str_starts_with($this->action, 'template') => 'bi-file-earmark-richtext',
+            str_starts_with($this->action, 'security') => 'bi-shield-lock',
             default => 'bi-activity',
         };
     }

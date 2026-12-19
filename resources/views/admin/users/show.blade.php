@@ -46,7 +46,7 @@
     @if ($user->isExpired())
         <div class="alert alert-warning d-flex gap-2">
             <i class="bi bi-clock-history"></i>
-            <div>This account expired on {{ $user->expires_at->format('d M Y') }}. The user cannot log in until you change the expiry date.</div>
+            <div>This account expired on {{ $user->expires_at->format('d M Y') }}. The user cannot log in until you give them a plan or change the expiry date.</div>
         </div>
     @endif
 
@@ -61,8 +61,38 @@
                     <dl class="row small mb-0">
                         <dt class="col-5 fw-normal text-body-secondary">Phone</dt>
                         <dd class="col-7">{{ $user->phone ?: '—' }}</dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Plan</dt>
+                        <dd class="col-7">
+                            @if ($user->plan)
+                                {{ $user->plan->name }}
+                                @if ($user->limitsDifferFromPlan())
+                                    <div class="text-body-secondary">Limits changed by hand</div>
+                                @endif
+                            @else
+                                <span class="text-body-secondary">None (limits set by hand)</span>
+                            @endif
+                        </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Account expiry</dt>
-                        <dd class="col-7">{{ $user->expires_at?->format('d M Y') ?? 'Never' }}</dd>
+                        <dd class="col-7">
+                            {{ $user->expires_at?->format('d M Y') ?? 'Never' }}
+                            @if (($daysLeft = $user->daysLeft()) !== null && $daysLeft <= 7)
+                                <div class="text-warning-emphasis">{{ $daysLeft === 0 ? 'Ends today' : $daysLeft.' '.\Illuminate\Support\Str::plural('day', $daysLeft).' left' }}</div>
+                            @endif
+                        </dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Two-factor login</dt>
+                        <dd class="col-7">
+                            @if ($user->hasTwoFactor())
+                                <span class="text-success-emphasis"><i class="bi bi-shield-check"></i> On</span>
+                                <form method="POST" action="{{ route('admin.users.two-factor.disable', $user) }}" class="d-inline"
+                                      data-confirm="Turn off two-factor login for {{ $user->name }}? Do this only when they lost their phone and their recovery codes; they can set it up again.">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-link btn-sm p-0 ms-1 align-baseline">Turn off</button>
+                                </form>
+                            @else
+                                <span class="text-body-secondary">Off</span>
+                            @endif
+                        </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Created</dt>
                         <dd class="col-7">{{ $user->created_at->format('d M Y, H:i') }}</dd>
                         <dt class="col-5 fw-normal text-body-secondary">Last login</dt>
@@ -75,6 +105,30 @@
                             @endif
                         </dd>
                     </dl>
+
+                    <form method="POST" action="{{ route('admin.users.plan', $user) }}" class="border-top pt-3 mt-3">
+                        @csrf
+                        <label for="give-plan" class="form-label small fw-semibold mb-1">Give a plan or renew</label>
+                        @if ($plans->isEmpty())
+                            <p class="small text-body-secondary mb-0">No plans yet. <a href="{{ route('admin.plans.create') }}">Create a plan</a> first.</p>
+                        @else
+                            <div class="input-group input-group-sm has-validation">
+                                <select id="give-plan" name="plan_id" @class(['form-select', 'is-invalid' => $errors->has('plan_id')]) required>
+                                    @foreach ($plans as $plan)
+                                        <option value="{{ $plan->id }}" @selected((string) old('plan_id', $user->plan_id) === (string) $plan->id)>{{ $plan->name }} · {{ $plan->durationLabel() }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="btn btn-outline-primary">Give plan</button>
+                                @error('plan_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                            </div>
+                            <div class="form-text">
+                                The plan's storage and sending limit replace the current ones and it runs from today.
+                                @if ($user->plan && $user->plan->duration_days && $user->expires_at?->isFuture())
+                                    The same plan again adds {{ $user->plan->durationLabel() }} to {{ $user->expires_at->format('d M Y') }}.
+                                @endif
+                            </div>
+                        @endif
+                    </form>
                 </div>
             </div>
         </div>

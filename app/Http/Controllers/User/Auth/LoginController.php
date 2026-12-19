@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Impersonation;
+use App\Support\PendingTwoFactorLogin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -26,22 +27,34 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $loggedIn = Auth::guard('web')->attemptWhen(
-            $credentials,
-            fn (User $user) => $user->canLogIn(),
-            $request->boolean('remember'),
-        );
+        // Check the password without logging in yet: with two-factor login
+        // on, nobody is logged in before the code is right too.
+        $guard = Auth::guard('web');
+        $user = $guard->validate($credentials) ? $guard->getLastAttempted() : null;
 
-        if (! $loggedIn) {
+        if (! $user instanceof User || ! $user->canLogIn()) {
             return back()
                 ->withErrors(['email' => 'Invalid email or password, or the account is suspended or expired.'])
                 ->onlyInput('email');
         }
 
+        $guard->getProvider()->rehashPasswordIfRequired($user, $credentials);
+
+        if ($user->hasTwoFactor()) {
+            PendingTwoFactorLogin::start($request, 'web', $user, $request->boolean('remember'));
+
+            return redirect()->route('two-factor.challenge');
+        }
+
+        $guard->login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
-        $user = Auth::guard('web')->user();
+        return self::completeLogin($request, $user);
+    }
 
+    /** After a successful login (password, and the code when asked). */
+    public static function completeLogin(Request $request, User $user): RedirectResponse
+    {
         // Kept for this session so the panel can show the login before this one.
         $request->session()->put('previous_login', [
             'at' => $user->last_login_at?->toIso8601String(),

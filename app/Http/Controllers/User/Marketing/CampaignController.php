@@ -200,11 +200,12 @@ class CampaignController extends Controller
         });
 
         $count = count($rows);
-        Activity::record($user, 'campaign.created', "Created campaign \"{$campaign->name}\" to {$count} emails");
+        $emails = $count.' '.Str::plural('email', $count);
+        Activity::record($user, 'campaign.created', "Created campaign \"{$campaign->name}\" to {$emails}");
 
         $message = $scheduledAt !== null
-            ? "Campaign saved: {$count} emails, sending starts ".$user->localTime($scheduledAt)->format('d M Y, H:i').'.'
-            : "Campaign started: {$count} emails, about {$campaign->per_hour} an hour. The first ones go out within a minute.";
+            ? "Campaign saved: {$emails}, sending starts ".$user->localTime($scheduledAt)->format('d M Y, H:i').'.'
+            : "Campaign started: {$emails}, about {$campaign->per_hour} an hour. The first ones go out within a minute.";
 
         return redirect()->route('marketing.campaigns.report', $campaign)->with('success', $message);
     }
@@ -286,9 +287,12 @@ class CampaignController extends Controller
 
             return $stopped;
         });
-        Activity::record($request->user(), 'campaign.cancelled', "Stopped campaign \"{$campaign->name}\" ({$stopped} emails not sent)");
+        $emails = $stopped.' '.Str::plural('email', $stopped);
+        Activity::record($request->user(), 'campaign.cancelled', "Stopped campaign \"{$campaign->name}\" ({$emails} not sent)");
 
-        return back()->with('success', "Campaign stopped. {$stopped} emails that were still waiting will not be sent.");
+        return back()->with('success', $stopped === 1
+            ? 'Campaign stopped. 1 email that was still waiting will not be sent.'
+            : "Campaign stopped. {$emails} that were still waiting will not be sent.");
     }
 
     /** Another user's campaign does not exist for this user. */

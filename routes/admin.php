@@ -9,8 +9,11 @@ use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\MailServerController;
 use App\Http\Controllers\Admin\NicheController;
 use App\Http\Controllers\Admin\PasswordController;
+use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserMarketingController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Auth\TwoFactorSettingsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -21,6 +24,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest:admin')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
+
+    // Second step when two-factor login is on.
+    Route::get('/two-factor', [TwoFactorChallengeController::class, 'createAdmin'])->name('two-factor.challenge');
+    Route::post('/two-factor', [TwoFactorChallengeController::class, 'storeAdmin'])->middleware('throttle:two-factor');
 });
 
 Route::middleware(['auth:admin', 'active:admin'])->group(function () {
@@ -30,10 +37,24 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
     Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
 
+    Route::prefix('/two-factor-login')->name('two-factor.')->controller(TwoFactorSettingsController::class)->group(function () {
+        Route::get('/', 'show')->name('show');
+        Route::post('/', 'start')->name('start');
+        Route::post('/confirm', 'confirm')->middleware('throttle:10,1')->name('confirm');
+        Route::post('/cancel', 'cancel')->name('cancel');
+        Route::post('/recovery-codes', 'recoveryCodes')->middleware('throttle:10,1')->name('recovery-codes');
+        Route::delete('/', 'disable')->middleware('throttle:10,1')->name('disable');
+    });
+    Route::delete('users/{user}/two-factor', [UserController::class, 'disableTwoFactor'])->name('users.two-factor.disable');
+
     // Users
     Route::patch('users/{user}/status', [UserController::class, 'toggleStatus'])->name('users.status');
     Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
     Route::post('users/{user}/login-as', [ImpersonationController::class, 'store'])->name('users.login-as');
+    Route::post('users/{user}/plan', [UserController::class, 'givePlan'])->name('users.plan');
+
+    // Subscription plans (Phase 7)
+    Route::resource('plans', PlanController::class)->except('show');
 
     // Student activity and each student's outreach data (read-only)
     Route::get('activity', ActivityController::class)->name('activity.index');

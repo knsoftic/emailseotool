@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Support\Impersonation;
+use App\Support\PendingTwoFactorLogin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,21 +25,34 @@ class LoginController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $loggedIn = Auth::guard('admin')->attemptWhen(
-            $credentials,
-            fn (Admin $admin) => $admin->is_active,
-            $request->boolean('remember'),
-        );
+        // Check the password without logging in yet (see the user login).
+        $guard = Auth::guard('admin');
+        $admin = $guard->validate($credentials) ? $guard->getLastAttempted() : null;
 
-        if (! $loggedIn) {
+        if (! $admin instanceof Admin || ! $admin->is_active) {
             return back()
                 ->withErrors(['email' => 'Invalid email or password, or the account is inactive.'])
                 ->onlyInput('email');
         }
 
+        $guard->getProvider()->rehashPasswordIfRequired($admin, $credentials);
+
+        if ($admin->hasTwoFactor()) {
+            PendingTwoFactorLogin::start($request, 'admin', $admin, $request->boolean('remember'));
+
+            return redirect()->route('admin.two-factor.challenge');
+        }
+
+        $guard->login($admin, $request->boolean('remember'));
         $request->session()->regenerate();
 
-        Auth::guard('admin')->user()->forceFill([
+        return self::completeLogin($request, $admin);
+    }
+
+    /** After a successful login (password, and the code when asked). */
+    public static function completeLogin(Request $request, Admin $admin): RedirectResponse
+    {
+        $admin->forceFill([
             'last_login_at' => now(),
             'last_login_ip' => $request->ip(),
         ])->save();

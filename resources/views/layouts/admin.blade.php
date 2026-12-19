@@ -26,6 +26,9 @@
                     <a href="{{ route('admin.users.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.users.*')])>
                         <i class="bi bi-people"></i> Users
                     </a>
+                    <a href="{{ route('admin.plans.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.plans.*')])>
+                        <i class="bi bi-box-seam"></i> Plans
+                    </a>
                     <a href="{{ route('admin.activity.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.activity.*')])>
                         <i class="bi bi-activity"></i> Student Activity
                     </a>
@@ -45,6 +48,9 @@
                     <div class="sidebar-label">Account</div>
                     <a href="{{ route('admin.password.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.password.*')])>
                         <i class="bi bi-shield-lock"></i> Change Password
+                    </a>
+                    <a href="{{ route('admin.two-factor.show') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.two-factor.*')])>
+                        <i class="bi bi-shield-check"></i> Two-factor login
                     </a>
                 </nav>
 

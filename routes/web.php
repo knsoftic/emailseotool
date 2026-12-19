@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\ImpersonationController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Auth\TwoFactorSettingsController;
 use App\Http\Controllers\UnsubscribeController;
 use App\Http\Controllers\User\Auth\LoginController;
 use App\Http\Controllers\User\ComposeController;
@@ -26,6 +28,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
+
+    // Second step when two-factor login is on.
+    Route::get('/two-factor', [TwoFactorChallengeController::class, 'createUser'])->name('two-factor.challenge');
+    Route::post('/two-factor', [TwoFactorChallengeController::class, 'storeUser'])->middleware('throttle:two-factor');
 });
 
 Route::middleware(['auth', 'active'])->group(function () {
@@ -37,6 +43,15 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
+
+    Route::prefix('/two-factor-login')->name('two-factor.')->controller(TwoFactorSettingsController::class)->group(function () {
+        Route::get('/', 'show')->name('show');
+        Route::post('/', 'start')->name('start');
+        Route::post('/confirm', 'confirm')->middleware('throttle:10,1')->name('confirm');
+        Route::post('/cancel', 'cancel')->name('cancel');
+        Route::post('/recovery-codes', 'recoveryCodes')->middleware('throttle:10,1')->name('recovery-codes');
+        Route::delete('/', 'disable')->middleware('throttle:10,1')->name('disable');
+    });
 
     // Own mailboxes only (others return 404)
     Route::get('/email-accounts', [EmailAccountController::class, 'index'])->name('email-accounts.index');

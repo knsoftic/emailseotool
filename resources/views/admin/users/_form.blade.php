@@ -51,6 +51,27 @@
 
 <h2 class="h6 text-body-secondary text-uppercase small fw-semibold mt-4 mb-3">Limits &amp; status</h2>
 <div class="row g-3">
+    @if (! $user->exists && isset($plans) && $plans->isNotEmpty())
+        <div class="col-md-8">
+            <label for="plan_id" class="form-label">Plan <span class="text-body-secondary">(optional)</span></label>
+            <select id="plan_id" name="plan_id" data-plan-select @class(['form-select', 'is-invalid' => $errors->has('plan_id')])>
+                <option value="">No plan: set the limits below by hand</option>
+                @foreach ($plans as $plan)
+                    <option value="{{ $plan->id }}" @selected((string) old('plan_id') === (string) $plan->id)
+                            data-storage="{{ $plan->storage_limit_mb }}" data-daily="{{ $plan->daily_send_limit }}"
+                            data-ends="{{ $plan->endsAt(now())?->format('Y-m-d') }}">
+                        {{ $plan->name }} · {{ $plan->summary() }}
+                    </option>
+                @endforeach
+            </select>
+            @error('plan_id')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @else
+                <div class="form-text">The plan's limits and end date are used. Change or renew the plan later on the user's page.</div>
+            @enderror
+        </div>
+    @endif
+
     <div class="col-md-4">
         <label for="storage_limit_mb" class="form-label">Storage limit</label>
         <div class="input-group has-validation">
@@ -95,9 +116,40 @@
     </div>
 </div>
 
+@if ($user->exists && $user->plan)
+    <p class="small text-body-secondary mt-3 mb-0">
+        <i class="bi bi-box-seam me-1"></i>
+        On the plan "{{ $user->plan->name }}". Limits changed here stay with this user only; to change the plan, use "Plan" on the user's page.
+    </p>
+@endif
+
 <hr class="my-4">
 
 <div class="d-flex gap-2">
     <button type="submit" class="btn btn-primary">{{ $user->exists ? 'Save changes' : 'Create user' }}</button>
     <a href="{{ $user->exists ? route('admin.users.show', $user) : route('admin.users.index') }}" class="btn btn-outline-secondary">Cancel</a>
 </div>
+
+@if (! $user->exists && isset($plans) && $plans->isNotEmpty())
+    <script>
+        (() => {
+            const select = document.querySelector('[data-plan-select]');
+            const fields = {
+                storage: document.getElementById('storage_limit_mb'),
+                daily: document.getElementById('daily_send_limit'),
+                ends: document.getElementById('expires_at'),
+            };
+            const sync = () => {
+                const option = select.selectedOptions[0];
+                const onPlan = select.value !== '';
+                for (const [key, field] of Object.entries(fields)) {
+                    if (!field) continue;
+                    if (onPlan) field.value = option.dataset[key] || '';
+                    field.readOnly = onPlan;
+                }
+            };
+            select.addEventListener('change', sync);
+            sync();
+        })();
+    </script>
+@endif

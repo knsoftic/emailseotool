@@ -91,10 +91,14 @@ class AdminDashboardTest extends TestCase
             ->assertSee('Reverse DNS (PTR) for the mail server')
             ->assertSee('set 187.77.138.214 to mail.hunario.com')
             ->assertSee('Scheduler (cron) for campaign sending')
-            ->assertSee('Two-factor login')
+            ->assertSee('Full test round with a written report')
             ->assertDontSee('Campaigns: send a template to chosen contacts'); // built
 
-        $this->assertSame(6, count($response->viewData('pendingWork')));
+        // Plans (Phase 7) and two-factor login (Phase 8) are built.
+        $titles = array_column($response->viewData('pendingWork'), 'title');
+        $this->assertNotContains('Subscription plans', $titles);
+        $this->assertNotContains('Two-factor login', $titles);
+        $this->assertSame(4, count($titles));
     }
 
     public function test_finished_items_leave_the_list_by_themselves(): void
@@ -108,8 +112,8 @@ class AdminDashboardTest extends TestCase
             ->assertOk()
             ->assertDontSee('Reverse DNS (PTR) for the mail server')
             ->assertDontSee('Scheduler (cron) for campaign sending')
-            ->assertSee('Two-factor login');
-        $this->assertSame(4, count($response->viewData('pendingWork')));
+            ->assertSee('Full test round with a written report');
+        $this->assertSame(2, count($response->viewData('pendingWork')));
 
         // The DNS answer is kept for a while: the second visit does not look it up again.
         $this->actingAs($admin, 'admin')->get('/admin')->assertOk();

@@ -110,6 +110,10 @@
                     <dl class="row small mb-0">
                         <dt class="col-6 fw-normal text-body-secondary">Account status</dt>
                         <dd class="col-6"><x-status-badge :status="$user->status()" /></dd>
+                        @if ($user->plan)
+                            <dt class="col-6 fw-normal text-body-secondary">Plan</dt>
+                            <dd class="col-6">{{ $user->plan->name }}</dd>
+                        @endif
                         <dt class="col-6 fw-normal text-body-secondary">Storage limit</dt>
                         <dd class="col-6">{{ Format::megabytes($user->storage_limit_mb) }}</dd>
                         <dt class="col-6 fw-normal text-body-secondary">Daily sending limit</dt>
