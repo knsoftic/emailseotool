@@ -83,9 +83,9 @@
                                 @if ($last === null)
                                     <span class="badge text-bg-warning">No activity yet</span>
                                 @elseif ($last->lt(now()->subDays($activeDays)))
-                                    <span class="text-warning-emphasis" title="{{ $last->format('d M Y, H:i') }}"><i class="bi bi-moon me-1"></i>{{ $last->diffForHumans() }}</span>
+                                    <span class="text-warning-emphasis" title="{{ \App\Support\Format::local($last)->format('d M Y, H:i') }}"><i class="bi bi-moon me-1"></i>{{ $last->diffForHumans() }}</span>
                                 @else
-                                    <span class="text-success-emphasis" title="{{ $last->format('d M Y, H:i') }}"><i class="bi bi-lightning-charge me-1"></i>{{ $last->diffForHumans() }}</span>
+                                    <span class="text-success-emphasis" title="{{ \App\Support\Format::local($last)->format('d M Y, H:i') }}"><i class="bi bi-lightning-charge me-1"></i>{{ $last->diffForHumans() }}</span>
                                 @endif
                             </td>
                             <td class="text-end text-nowrap">

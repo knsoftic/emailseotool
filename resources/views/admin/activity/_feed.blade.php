@@ -12,6 +12,6 @@
                 <span class="badge text-bg-light border ms-1" title="Done by an admin with &quot;Login as user&quot;">by admin</span>
             @endif
         </div>
-        <div class="small text-body-secondary" title="{{ $log->created_at->format('d M Y, H:i') }}">{{ $log->created_at->diffForHumans() }} · {{ $log->created_at->format('d M Y, H:i') }}</div>
+        <div class="small text-body-secondary" title="{{ \App\Support\Format::local($log->created_at)->format('d M Y, H:i') }}">{{ $log->created_at->diffForHumans() }} · {{ \App\Support\Format::local($log->created_at)->format('d M Y, H:i') }}</div>
     </div>
 </li>

@@ -133,7 +133,7 @@
                         @if ($log->smtp_response && $log->status !== 'received')
                             <div class="text-body-secondary text-break mt-1">{{ \Illuminate\Support\Str::limit($log->smtp_response, 160) }}</div>
                         @endif
-                        <div class="text-body-secondary mt-1">{{ $log->created_at?->format('d M H:i') }}</div>
+                        <div class="text-body-secondary mt-1">{{ \App\Support\Format::local($log->created_at)?->format('d M H:i') }}</div>
                     </li>
                 @endforeach
             </ul>
@@ -148,7 +148,7 @@
                         @foreach ($logs as $log)
                             @php($badge = $badgeFor($log->status))
                             <tr>
-                                <td class="text-nowrap small">{{ $log->created_at?->format('d M H:i') }}</td>
+                                <td class="text-nowrap small">{{ \App\Support\Format::local($log->created_at)?->format('d M H:i') }}</td>
                                 <td class="small text-break">
                                     <i class="bi {{ $log->direction === 'in' ? 'bi-box-arrow-in-down text-success' : 'bi-send text-primary' }}" title="{{ $log->direction === 'in' ? 'Received' : 'Sent' }}"></i>
                                     {{ $log->emailAccount?->email ?? 'deleted mailbox' }}

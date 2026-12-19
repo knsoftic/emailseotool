@@ -75,6 +75,14 @@ return [
     'timezone' => 'UTC',
 
     /*
+    | Timezone the panels show dates and times in. Everything is still saved
+    | in the timezone above (UTC); this only changes what people see. A user
+    | can pick their own under Profile & Settings.
+    */
+
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'Asia/Karachi'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

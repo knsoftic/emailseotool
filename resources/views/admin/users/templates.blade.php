@@ -17,7 +17,7 @@
                             <tr>
                                 <td class="fw-semibold text-break">{{ $template->name }}</td>
                                 <td class="text-break">{{ $template->subject }}</td>
-                                <td class="small text-body-secondary text-nowrap">{{ $template->updated_at->format('d M Y, H:i') }}</td>
+                                <td class="small text-body-secondary text-nowrap">{{ \App\Support\Format::local($template->updated_at)->format('d M Y, H:i') }}</td>
                                 <td class="text-end">
                                     <a href="{{ route('admin.users.templates.show', [$user, $template]) }}" class="btn btn-sm btn-outline-secondary">
                                         <i class="bi bi-eye me-1"></i> View

@@ -18,7 +18,7 @@
                     <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-6 fw-medium">Not verified</span>
                 @endif
             </h1>
-            <p>Mail server: {{ $domain->mail_host }} · Added {{ $domain->created_at->format('d M Y') }}</p>
+            <p>Mail server: {{ $domain->mail_host }} · Added {{ \App\Support\Format::local($domain->created_at)->format('d M Y') }}</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
             <form method="POST" action="{{ route('admin.domains.check', $domain) }}">

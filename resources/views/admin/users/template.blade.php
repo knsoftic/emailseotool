@@ -8,7 +8,7 @@
     <div class="card">
         <div class="card-header d-flex flex-wrap justify-content-between gap-2">
             <span><i class="bi bi-eye me-1"></i> Preview with sample data</span>
-            <span class="small text-body-secondary fw-normal">Created {{ $template->created_at->format('d M Y, H:i') }} · last changed {{ $template->updated_at->format('d M Y, H:i') }}</span>
+            <span class="small text-body-secondary fw-normal">Created {{ \App\Support\Format::local($template->created_at)->format('d M Y, H:i') }} · last changed {{ \App\Support\Format::local($template->updated_at)->format('d M Y, H:i') }}</span>
         </div>
         <div class="card-body">
             <iframe src="{{ route('admin.users.templates.preview', [$user, $template]) }}" title="Preview of {{ $template->name }}"

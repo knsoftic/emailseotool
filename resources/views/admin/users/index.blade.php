@@ -72,7 +72,7 @@
                                 @endif
                             </td>
                             <td><x-status-badge :status="$user->status()" /></td>
-                            <td class="text-body-secondary text-nowrap">{{ $user->created_at->format('d M Y') }}</td>
+                            <td class="text-body-secondary text-nowrap">{{ \App\Support\Format::local($user->created_at)->format('d M Y') }}</td>
                             <td class="text-end text-nowrap">
                                 <a href="{{ route('admin.users.show', $user) }}" class="btn btn-sm btn-outline-secondary" title="View details">
                                     <i class="bi bi-eye"></i><span class="visually-hidden">View {{ $user->name }}</span>

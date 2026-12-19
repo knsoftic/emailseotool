@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Format;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -36,9 +37,9 @@ class UserSetting extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** The timezone to show dates in (falls back to the app timezone). */
+    /** The timezone to show dates in (falls back to the panels' display timezone). */
     public function timezoneName(): string
     {
-        return $this->timezone ?: config('app.timezone');
+        return $this->timezone ?: Format::displayTimezone();
     }
 }

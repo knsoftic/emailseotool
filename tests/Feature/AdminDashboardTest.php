@@ -91,14 +91,15 @@ class AdminDashboardTest extends TestCase
             ->assertSee('Reverse DNS (PTR) for the mail server')
             ->assertSee('set 187.77.138.214 to mail.hunario.com')
             ->assertSee('Scheduler (cron) for campaign sending')
-            ->assertSee('Full test round with a written report')
             ->assertDontSee('Campaigns: send a template to chosen contacts'); // built
 
-        // Plans (Phase 7) and two-factor login (Phase 8) are built.
+        // Plans (Phase 7) and two-factor login (Phase 8) are built, and the
+        // Phase 9 test round is written up in docs/test-report.md.
         $titles = array_column($response->viewData('pendingWork'), 'title');
         $this->assertNotContains('Subscription plans', $titles);
         $this->assertNotContains('Two-factor login', $titles);
-        $this->assertSame(4, count($titles));
+        $this->assertNotContains('Full test round with a written report', $titles);
+        $this->assertSame(3, count($titles));
     }
 
     public function test_finished_items_leave_the_list_by_themselves(): void
@@ -111,9 +112,8 @@ class AdminDashboardTest extends TestCase
         $response = $this->actingAs($admin, 'admin')->get('/admin')
             ->assertOk()
             ->assertDontSee('Reverse DNS (PTR) for the mail server')
-            ->assertDontSee('Scheduler (cron) for campaign sending')
-            ->assertSee('Full test round with a written report');
-        $this->assertSame(2, count($response->viewData('pendingWork')));
+            ->assertDontSee('Scheduler (cron) for campaign sending');
+        $this->assertSame(1, count($response->viewData('pendingWork'))); // only the optional opens and clicks
 
         // The DNS answer is kept for a while: the second visit does not look it up again.
         $this->actingAs($admin, 'admin')->get('/admin')->assertOk();

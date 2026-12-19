@@ -94,7 +94,7 @@
                             @endif
                         </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Created</dt>
-                        <dd class="col-7">{{ $user->created_at->format('d M Y, H:i') }}</dd>
+                        <dd class="col-7">{{ \App\Support\Format::local($user->created_at)->format('d M Y, H:i') }}</dd>
                         <dt class="col-5 fw-normal text-body-secondary">Last login</dt>
                         <dd class="col-7 mb-0">
                             @if ($user->last_login_at)

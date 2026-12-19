@@ -65,7 +65,7 @@
                         <tr>
                             <td>
                                 <div class="fw-semibold">{{ $account->email }}</div>
-                                <div class="small text-body-secondary">Created {{ $account->created_at->format('d M Y') }}</div>
+                                <div class="small text-body-secondary">Created {{ \App\Support\Format::local($account->created_at)->format('d M Y') }}</div>
                             </td>
                             <td><a href="{{ route('admin.users.show', $account->user) }}" class="text-decoration-none">{{ $account->user->name }}</a></td>
                             <td style="min-width: 150px">

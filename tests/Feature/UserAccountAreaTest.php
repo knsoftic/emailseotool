@@ -210,7 +210,8 @@ class UserAccountAreaTest extends TestCase
 
         $this->post('/login', ['email' => $this->user->email, 'password' => 'password'])->assertRedirect('/');
 
-        $this->get('/')->assertSee('16 Dec 2026, 08:30')->assertSee('from 198.51.100.7');
+        // Saved as 08:30 UTC, shown in Pakistan time.
+        $this->get('/')->assertSee('16 Dec 2026, 13:30')->assertSee('from 198.51.100.7');
         $this->assertTrue($this->user->fresh()->last_login_at->isToday());
 
         // A brand-new account says so.

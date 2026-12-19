@@ -72,7 +72,7 @@
                             <td class="text-end">{{ $contact->spam_score === null ? '—' : $contact->spam_score.'%' }}</td>
                             <td class="text-end text-nowrap">{{ $contact->price === null ? '—' : $currency.rtrim(rtrim($contact->price, '0'), '.') }}</td>
                             <td>@include('user.marketing.contacts._status', ['status' => $contact->status])</td>
-                            <td class="small text-body-secondary text-nowrap" title="Last changed {{ $contact->updated_at->format('d M Y, H:i') }}">{{ $contact->created_at->format('d M Y') }}</td>
+                            <td class="small text-body-secondary text-nowrap" title="Last changed {{ \App\Support\Format::local($contact->updated_at)->format('d M Y, H:i') }}">{{ \App\Support\Format::local($contact->created_at)->format('d M Y') }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="8">

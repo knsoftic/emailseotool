@@ -173,7 +173,7 @@
                         <div class="row g-3">
                             <div class="col-12">
                                 <label class="form-label" for="c-name">Campaign name</label>
-                                <input id="c-name" type="text" name="name" maxlength="120" value="{{ old('name', 'Outreach '.now()->format('d M')) }}"
+                                <input id="c-name" type="text" name="name" maxlength="120" value="{{ old('name', 'Outreach '.auth()->user()->localTime(now())->format('d M')) }}"
                                        @class(['form-control', 'is-invalid' => $errors->has('name')]) required>
                                 @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                 <div class="form-text">Only you see it.</div>

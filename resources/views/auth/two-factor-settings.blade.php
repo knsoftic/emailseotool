@@ -40,7 +40,7 @@
     <div class="card" style="max-width: 720px">
         <div class="card-body p-4">
             @if ($account->hasTwoFactor())
-                <p class="mb-1"><i class="bi bi-shield-check text-success me-1"></i> On since {{ $account->two_factor_confirmed_at->format('d M Y') }}.</p>
+                <p class="mb-1"><i class="bi bi-shield-check text-success me-1"></i> On since {{ \App\Support\Format::local($account->two_factor_confirmed_at, $account)->format('d M Y') }}.</p>
                 <p class="small text-body-secondary">
                     Recovery codes left: {{ $account->recoveryCodesLeft() }} of {{ \App\Services\Auth\TwoFactor::RECOVERY_CODES }}.
                 </p>

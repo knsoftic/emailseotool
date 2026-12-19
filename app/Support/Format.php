@@ -6,7 +6,7 @@ use App\Models\User;
 use Carbon\CarbonInterface;
 
 /**
- * Human-readable sizes for the panels.
+ * Human-readable sizes and dates for the panels.
  */
 class Format
 {
@@ -42,6 +42,25 @@ class Format
             $number >= 1_000 => self::trim(round($number / 1_000, 1)).'K',
             default => (string) (int) $number,
         };
+    }
+
+    /** The timezone the panels show dates in: APP_DISPLAY_TIMEZONE, Asia/Karachi by default. */
+    public static function displayTimezone(): string
+    {
+        return config('app.display_timezone') ?: config('app.timezone');
+    }
+
+    /**
+     * A saved date (UTC) as the viewer should see it: in a user's own
+     * timezone, or in the display timezone for the admin panel.
+     */
+    public static function local(?CarbonInterface $date, ?object $viewer = null): ?CarbonInterface
+    {
+        if ($viewer instanceof User) {
+            return $viewer->localTime($date);
+        }
+
+        return $date?->copy()->setTimezone(self::displayTimezone());
     }
 
     /** Date of an email in a list: "14:05" today, "3 Dec" this year, "03/12/2025" before. */

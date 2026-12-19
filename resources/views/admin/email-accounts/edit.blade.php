@@ -8,7 +8,7 @@
             <h1>{{ $account->email }}</h1>
             <p>
                 Owner: <a href="{{ route('admin.users.show', $account->user) }}">{{ $account->user->name }}</a>
-                · Created {{ $account->created_at->format('d M Y') }}
+                · Created {{ \App\Support\Format::local($account->created_at)->format('d M Y') }}
             </p>
         </div>
         <div class="d-flex gap-2">
