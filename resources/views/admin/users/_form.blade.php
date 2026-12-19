@@ -53,21 +53,22 @@
 <div class="row g-3">
     @if (! $user->exists && isset($plans) && $plans->isNotEmpty())
         <div class="col-md-8">
-            <label for="plan_id" class="form-label">Plan <span class="text-body-secondary">(optional)</span></label>
+            <label for="plan_id" class="form-label">Plan</label>
             <select id="plan_id" name="plan_id" data-plan-select @class(['form-select', 'is-invalid' => $errors->has('plan_id')])>
                 <option value="">No plan: set the limits below by hand</option>
                 @foreach ($plans as $plan)
-                    <option value="{{ $plan->id }}" @selected((string) old('plan_id') === (string) $plan->id)
+                    <option value="{{ $plan->id }}" @selected((string) old('plan_id', $defaultPlanId ?? '') === (string) $plan->id)
                             data-storage="{{ $plan->storage_limit_mb }}" data-daily="{{ $plan->daily_send_limit }}"
+                            data-mailboxes="{{ $plan->mailbox_limit }}" data-contacts="{{ $plan->contact_limit }}"
                             data-ends="{{ $plan->endsAt(now())?->format('Y-m-d') }}">
-                        {{ $plan->name }} · {{ $plan->summary() }}
+                        {{ $plan->name }}{{ $plan->is_default ? ' (default)' : '' }} · {{ $plan->summary() }}
                     </option>
                 @endforeach
             </select>
             @error('plan_id')
                 <div class="invalid-feedback">{{ $message }}</div>
             @else
-                <div class="form-text">The plan's limits and end date are used. Change or renew the plan later on the user's page.</div>
+                <div class="form-text">{{ ($defaultPlanId ?? null) ? 'New users get the default plan.' : '' }} The plan's limits and end date are used. Change or renew the plan later on the user's page.</div>
             @enderror
         </div>
     @endif
@@ -106,6 +107,30 @@
         @enderror
     </div>
 
+    <div class="col-md-4">
+        <label for="mailbox_limit" class="form-label">Mailboxes</label>
+        <input id="mailbox_limit" type="number" name="mailbox_limit" min="1" step="1" placeholder="Unlimited"
+               value="{{ old('mailbox_limit', $user->mailbox_limit) }}"
+               @class(['form-control', 'is-invalid' => $errors->has('mailbox_limit')])>
+        @error('mailbox_limit')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @else
+            <div class="form-text">Most email addresses this user can have. Empty = no limit.</div>
+        @enderror
+    </div>
+
+    <div class="col-md-4">
+        <label for="contact_limit" class="form-label">Contacts</label>
+        <input id="contact_limit" type="number" name="contact_limit" min="1" step="1" placeholder="Unlimited"
+               value="{{ old('contact_limit', $user->contact_limit) }}"
+               @class(['form-control', 'is-invalid' => $errors->has('contact_limit')])>
+        @error('contact_limit')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @else
+            <div class="form-text">Most websites in the contact list. Empty = no limit.</div>
+        @enderror
+    </div>
+
     <div class="col-12">
         <input type="hidden" name="is_active" value="0">
         <div class="form-check form-switch">
@@ -137,6 +162,8 @@
             const fields = {
                 storage: document.getElementById('storage_limit_mb'),
                 daily: document.getElementById('daily_send_limit'),
+                mailboxes: document.getElementById('mailbox_limit'),
+                contacts: document.getElementById('contact_limit'),
                 ends: document.getElementById('expires_at'),
             };
             const sync = () => {

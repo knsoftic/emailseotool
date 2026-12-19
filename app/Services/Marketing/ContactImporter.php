@@ -89,9 +89,11 @@ class ContactImporter
 
         $samples = 0;
         $alreadySaved = 0;
+        $overLimit = 0;
+        $room = $user->contactRoom(); // null = no limit
         $plan = $this->plan($user, $rows, $columns, $updateExisting, $firstLine);
 
-        DB::transaction(function () use ($user, $plan, $firstLine, &$result, &$samples, &$alreadySaved) {
+        DB::transaction(function () use ($user, $plan, $firstLine, &$result, &$samples, &$alreadySaved, &$overLimit, &$room) {
             foreach ($plan as $index => $row) {
                 $line = $index + $firstLine;
                 $domain = $row['values']['domain'] ?? null;
@@ -107,6 +109,15 @@ class ContactImporter
                     $result['skipped']++;
 
                     continue;
+                }
+                if ($row['state'] === 'new' && $room !== null) {
+                    if ($room <= 0) {
+                        $overLimit++;
+                        $result['skipped']++;
+
+                        continue;
+                    }
+                    $room--;
                 }
 
                 foreach ($row['notes'] as $note) {
@@ -132,6 +143,11 @@ class ContactImporter
 
         if ($samples > 0) {
             $this->note($result, ($samples === 1 ? '1 example row' : "{$samples} example rows").' from the sample sheet (example.com) skipped: put your own websites in their place.');
+        }
+
+        if ($overLimit > 0) {
+            $this->note($result, number_format($overLimit).' new '.($overLimit === 1 ? 'contact was' : 'contacts were').' not added: your plan allows '
+                .number_format($user->contact_limit).' contacts. Delete some you no longer need, or ask the administrator for a bigger plan.');
         }
 
         if ($alreadySaved > 0) {

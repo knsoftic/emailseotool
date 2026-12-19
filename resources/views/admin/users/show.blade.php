@@ -65,12 +65,21 @@
                         <dd class="col-7">
                             @if ($user->plan)
                                 {{ $user->plan->name }}
+                                <div class="text-body-secondary">{{ $user->plan->priceLabel() }}</div>
                                 @if ($user->limitsDifferFromPlan())
                                     <div class="text-body-secondary">Limits changed by hand</div>
                                 @endif
                             @else
                                 <span class="text-body-secondary">None (limits set by hand)</span>
                             @endif
+                        </dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Mailboxes</dt>
+                        <dd class="col-7">
+                            {{ $user->emailAccounts->count() }} of {{ $user->mailbox_limit === null ? 'unlimited' : number_format($user->mailbox_limit) }}
+                        </dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Contacts</dt>
+                        <dd class="col-7">
+                            {{ number_format($contactCounts->sum()) }} of {{ $user->contact_limit === null ? 'unlimited' : number_format($user->contact_limit) }}
                         </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Account expiry</dt>
                         <dd class="col-7">
@@ -115,7 +124,7 @@
                             <div class="input-group input-group-sm has-validation">
                                 <select id="give-plan" name="plan_id" @class(['form-select', 'is-invalid' => $errors->has('plan_id')]) required>
                                     @foreach ($plans as $plan)
-                                        <option value="{{ $plan->id }}" @selected((string) old('plan_id', $user->plan_id) === (string) $plan->id)>{{ $plan->name }} · {{ $plan->durationLabel() }}</option>
+                                        <option value="{{ $plan->id }}" @selected((string) old('plan_id', $user->plan_id) === (string) $plan->id)>{{ $plan->name }} · {{ $plan->priceLabel() }}</option>
                                     @endforeach
                                 </select>
                                 <button type="submit" class="btn btn-outline-primary">Give plan</button>

@@ -6,7 +6,7 @@
     <div class="page-header">
         <div>
             <h1>Plans</h1>
-            <p>Each plan sets a user's storage, daily sending limit and how long the account runs. Give a plan, or renew it, on the user's page.</p>
+            <p>Each plan sets the price, storage, emails a day, mailboxes, contacts and how long the account runs. The default plan goes to every new user; give another plan, or renew it, on the user's page.</p>
         </div>
         <a href="{{ route('admin.plans.create') }}" class="btn btn-primary">
             <i class="bi bi-plus-lg me-1"></i> New plan
@@ -17,7 +17,7 @@
         @if ($plans->isEmpty())
             <div class="empty-state">
                 <i class="bi bi-box-seam"></i>
-                No plans yet. Create the first one, for example "Basic": 2 GB, 100 emails a day, 30 days.
+                No plans yet. Create the first one, for example "Free": 500 MB, 20 emails a day, 1 mailbox, no end date, and tick "Default plan".
             </div>
         @else
             <div class="table-responsive">
@@ -25,8 +25,11 @@
                     <thead>
                         <tr>
                             <th>Plan</th>
+                            <th>Price</th>
                             <th>Storage</th>
                             <th>Emails a day</th>
+                            <th>Mailboxes</th>
+                            <th>Contacts</th>
                             <th>Length</th>
                             <th>Users</th>
                             <th class="text-end"><span class="visually-hidden">Actions</span></th>
@@ -37,12 +40,18 @@
                             <tr>
                                 <td>
                                     <a href="{{ route('admin.plans.edit', $plan) }}" class="fw-semibold text-body text-decoration-none">{{ $plan->name }}</a>
+                                    @if ($plan->is_default)
+                                        <span class="badge text-bg-success ms-1" title="Every new user gets this plan">Default</span>
+                                    @endif
                                     @if ($plan->description)
                                         <div class="small text-body-secondary">{{ $plan->description }}</div>
                                     @endif
                                 </td>
+                                <td class="text-nowrap">{{ $plan->price ? config('plans.currency').' '.number_format($plan->price) : 'Free' }}</td>
                                 <td class="text-nowrap">{{ \App\Support\Format::megabytes($plan->storage_limit_mb) }}</td>
                                 <td class="text-nowrap">{{ number_format($plan->daily_send_limit) }}</td>
+                                <td class="text-nowrap">{{ $plan->mailbox_limit === null ? 'Unlimited' : number_format($plan->mailbox_limit) }}</td>
+                                <td class="text-nowrap">{{ $plan->contact_limit === null ? 'Unlimited' : number_format($plan->contact_limit) }}</td>
                                 <td class="text-nowrap">{{ $plan->durationLabel() }}</td>
                                 <td class="text-nowrap">{{ number_format($plan->users_count) }}</td>
                                 <td class="text-end text-nowrap">

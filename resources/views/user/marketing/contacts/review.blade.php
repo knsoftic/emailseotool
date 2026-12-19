@@ -60,6 +60,17 @@
         </div>
     @endif
 
+    @php
+        $room = auth()->user()->contactRoom();
+    @endphp
+    @if ($room !== null && ($counts['new'] ?? 0) > $room)
+        <div class="alert alert-warning">
+            <i class="bi bi-exclamation-triangle me-1"></i>
+            Your plan allows {{ number_format(auth()->user()->contact_limit) }} contacts, so only {{ number_format($room) }} more can be added.
+            The first {{ number_format($room) }} new {{ \Illuminate\Support\Str::plural('row', $room) }} will be added; the other {{ number_format(($counts['new'] ?? 0) - $room) }} will be skipped.
+        </div>
+    @endif
+
     <div class="row g-3 mb-3">
         @foreach ([
             ['To add', $counts['new'] ?? 0, 'New contacts', 'bi-plus-circle', 'success'],

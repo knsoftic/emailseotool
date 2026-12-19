@@ -11,6 +11,7 @@ use App\Services\Mail\MailServerException;
 use App\Services\PlanAssigner;
 use App\Services\UserUsage;
 use App\Support\MailboxPassword;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -57,14 +58,18 @@ class UserController extends Controller
             'is_active' => true,
             'storage_limit_mb' => config('mailserver.defaults.user_storage_mb'),
             'daily_send_limit' => config('mailserver.defaults.user_daily_send_limit'),
-        ]), 'plans' => Plan::query()->orderBy('storage_limit_mb')->orderBy('name')->get()]);
+        ]), 'plans' => $this->plans(), 'defaultPlanId' => Plan::default()?->id]);
     }
 
     public function store(Request $request, PlanAssigner $plans): RedirectResponse
     {
         $data = $this->validated($request);
         $request->validate(['plan_id' => ['nullable', 'integer', 'exists:plans,id']], ['plan_id.exists' => 'This plan no longer exists.']);
-        $plan = $request->filled('plan_id') ? Plan::find($request->integer('plan_id')) : null;
+        $plan = match (true) {
+            $request->filled('plan_id') => Plan::find($request->integer('plan_id')),
+            $request->has('plan_id') => null, // "No plan" chosen on purpose
+            default => Plan::default(),       // the form had no plan field: the default plan
+        };
 
         $generated = blank($data['password'] ?? null);
         $password = $generated ? MailboxPassword::generate(12) : $data['password'];
@@ -100,8 +105,14 @@ class UserController extends Controller
             'contactCounts' => $user->contacts()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status')->map(fn ($n) => (int) $n),
             'templatesCount' => $user->emailTemplates()->count(),
             'recentActivity' => $user->activityLogs()->orderByDesc('created_at')->orderByDesc('id')->limit(8)->get(),
-            'plans' => Plan::query()->orderBy('storage_limit_mb')->orderBy('name')->get(),
+            'plans' => $this->plans(),
         ]);
+    }
+
+    /** @return Collection<int, Plan> */
+    private function plans()
+    {
+        return Plan::query()->orderBy('price')->orderBy('storage_limit_mb')->orderBy('name')->get();
     }
 
     /** Give a plan, or renew the current one (see PlanAssigner). */
@@ -216,6 +227,8 @@ class UserController extends Controller
             'is_active' => ['boolean'],
             'storage_limit_mb' => ['required', 'integer', 'min:10', 'max:10485760'],
             'daily_send_limit' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'mailbox_limit' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'contact_limit' => ['nullable', 'integer', 'min:1', 'max:10000000'],
             'expires_at' => ['nullable', 'date'],
         ], [
             'username.regex' => 'Use lowercase letters, digits, dots, hyphens or underscores.',
@@ -223,6 +236,9 @@ class UserController extends Controller
         ]);
 
         $data['is_active'] = $request->boolean('is_active');
+        // Empty = no limit.
+        $data['mailbox_limit'] = isset($data['mailbox_limit']) ? (int) $data['mailbox_limit'] : null;
+        $data['contact_limit'] = isset($data['contact_limit']) ? (int) $data['contact_limit'] : null;
         $data['expires_at'] = filled($data['expires_at'] ?? null)
             ? Carbon::parse($data['expires_at'])->endOfDay()
             : null;

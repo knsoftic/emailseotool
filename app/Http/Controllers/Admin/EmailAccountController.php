@@ -62,7 +62,7 @@ class EmailAccountController extends Controller
                 ->with('error', 'Add an active domain first: mailboxes are created on a domain.');
         }
 
-        $users = User::orderBy('name')->withSum('emailAccounts', 'quota_mb')->get();
+        $users = User::orderBy('name')->withSum('emailAccounts', 'quota_mb')->withCount('emailAccounts')->get();
 
         if ($users->isEmpty()) {
             return redirect()->route('admin.users.create')
@@ -115,6 +115,7 @@ class EmailAccountController extends Controller
             throw ValidationException::withMessages(['local_part' => "{$email} already exists."]);
         }
 
+        $this->ensureMailboxAllowed($user);
         $this->ensureQuotaFits($user, (int) $data['quota_mb']);
 
         $password = $data['password'] ?? null;
@@ -215,6 +216,17 @@ class EmailAccountController extends Controller
     private function freeQuota(User $user, ?int $exceptAccountId = null): int
     {
         return max(0, $user->storage_limit_mb - $user->allocatedQuotaMb($exceptAccountId));
+    }
+
+    /** The user's plan (or own limit) allows one more mailbox. */
+    private function ensureMailboxAllowed(User $user): void
+    {
+        if ($user->mailboxRoom() === 0) {
+            $limit = $user->mailbox_limit;
+            throw ValidationException::withMessages([
+                'user_id' => "{$user->name} already has {$limit} ".Str::plural('mailbox', $limit).', the most their plan allows. Give them a bigger plan or raise their mailbox limit on their page.',
+            ]);
+        }
     }
 
     private function ensureQuotaFits(User $user, int $quotaMb, ?int $exceptAccountId = null): void

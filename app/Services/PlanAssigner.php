@@ -9,8 +9,11 @@ use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Gives a plan to a user: the plan's storage and sending limits are copied
- * onto the user, and the account expiry moves to the end of the plan.
+ * Gives a plan to a user: the plan's storage, sending, mailbox and contact
+ * limits are copied onto the user, and the account expiry moves to the end
+ * of the plan.
+ *
+ * A new user gets the default plan (Plan::default()), if there is one.
  *
  * The same plan again while it still runs is a renewal: the days are added
  * to the current end date. Any other case starts the plan today.
@@ -30,8 +33,21 @@ class PlanAssigner
             'plan_id' => $plan->id,
             'storage_limit_mb' => $plan->storage_limit_mb,
             'daily_send_limit' => $plan->daily_send_limit,
+            'mailbox_limit' => $plan->mailbox_limit,
+            'contact_limit' => $plan->contact_limit,
             'expires_at' => $plan->endsAt($this->startOf($user, $plan)),
         ])->save();
+    }
+
+    /** Gives the default plan, if there is one; returns it. */
+    public function giveDefault(User $user): ?Plan
+    {
+        $plan = Plan::default();
+        if ($plan !== null) {
+            $this->give($user, $plan);
+        }
+
+        return $plan;
     }
 
     /** True when giving $plan now adds to the end date instead of starting today. */
@@ -73,6 +89,8 @@ class PlanAssigner
             $user->forceFill([
                 'storage_limit_mb' => $plan->storage_limit_mb,
                 'daily_send_limit' => $plan->daily_send_limit,
+                'mailbox_limit' => $plan->mailbox_limit,
+                'contact_limit' => $plan->contact_limit,
             ])->save();
             $updated++;
         }

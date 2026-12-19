@@ -112,12 +112,16 @@
                         <dd class="col-6"><x-status-badge :status="$user->status()" /></dd>
                         @if ($user->plan)
                             <dt class="col-6 fw-normal text-body-secondary">Plan</dt>
-                            <dd class="col-6">{{ $user->plan->name }}</dd>
+                            <dd class="col-6">{{ $user->plan->name }} <span class="text-body-secondary">· {{ $user->plan->priceLabel() }}</span></dd>
                         @endif
                         <dt class="col-6 fw-normal text-body-secondary">Storage limit</dt>
                         <dd class="col-6">{{ Format::megabytes($user->storage_limit_mb) }}</dd>
                         <dt class="col-6 fw-normal text-body-secondary">Daily sending limit</dt>
                         <dd class="col-6">{{ number_format($user->daily_send_limit) }} emails</dd>
+                        <dt class="col-6 fw-normal text-body-secondary">Mailboxes</dt>
+                        <dd class="col-6">{{ $user->emailAccounts()->count() }} of {{ $user->mailbox_limit === null ? 'unlimited' : number_format($user->mailbox_limit) }}</dd>
+                        <dt class="col-6 fw-normal text-body-secondary">Contacts</dt>
+                        <dd class="col-6">{{ number_format($user->contacts()->count()) }} of {{ $user->contact_limit === null ? 'unlimited' : number_format($user->contact_limit) }}</dd>
                         <dt class="col-6 fw-normal text-body-secondary">Account expiry</dt>
                         <dd class="col-6">{{ $user->expires_at ? $user->expires_at->format('d M Y') : 'Never' }}</dd>
                         <dt class="col-6 fw-normal text-body-secondary">Previous login</dt>

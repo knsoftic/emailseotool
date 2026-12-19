@@ -27,7 +27,7 @@
                                 @php($free = max(0, $user->storage_limit_mb - (int) $user->email_accounts_sum_quota_mb))
                                 <option value="{{ $user->id }}" data-free="{{ $free }}" data-limit="{{ $user->storage_limit_mb }}"
                                         @selected((int) old('user_id', $account->user_id) === $user->id)>
-                                    {{ $user->name }} ({{ $user->username }}) — {{ \App\Support\Format::megabytes($free) }} free
+                                    {{ $user->name }} ({{ $user->username }}) — {{ \App\Support\Format::megabytes($free) }} free{{ $user->mailbox_limit !== null && $user->email_accounts_count >= $user->mailbox_limit ? ' · mailbox limit reached' : '' }}
                                 </option>
                             @endforeach
                         </select>

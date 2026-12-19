@@ -71,7 +71,13 @@ class ContactController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $contact = $user->contacts()->create($this->validated($request, $user));
+        $data = $this->validated($request, $user);
+
+        if ($user->contactRoom() === 0) {
+            return back()->withInput()->with('error', self::limitMessage($user));
+        }
+
+        $contact = $user->contacts()->create($data);
         Activity::record($user, 'contact.created', "Added contact {$contact->domain}");
 
         if ($request->boolean('add_another')) {
@@ -79,6 +85,12 @@ class ContactController extends Controller
         }
 
         return redirect()->route('marketing.contacts.index')->with('success', "{$contact->domain} added to your contacts.");
+    }
+
+    /** "You have 100 contacts, the most your plan allows. ..." */
+    public static function limitMessage(User $user): string
+    {
+        return 'You have '.number_format($user->contact_limit).' contacts, the most your plan allows. Delete some you no longer need, or ask the administrator for a bigger plan.';
     }
 
     public function edit(Request $request, Contact $contact): View

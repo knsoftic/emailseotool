@@ -13,6 +13,12 @@
         </a>
     </div>
 
+    @if (auth()->user()->contactRoom() === 0)
+        <div class="alert alert-warning" style="max-width: 900px">
+            <i class="bi bi-exclamation-triangle me-1"></i> {{ \App\Http\Controllers\User\Marketing\ContactController::limitMessage(auth()->user()) }}
+        </div>
+    @endif
+
     <div class="card" style="max-width: 900px">
         <div class="card-body p-4">
             <form method="POST" action="{{ route('marketing.contacts.store') }}">

@@ -124,7 +124,7 @@
                         <dd class="col-7">{{ $user->localTime($user->created_at)->format('d M Y') }}</dd>
                         @if ($user->plan)
                             <dt class="col-5 fw-normal text-body-secondary">Plan</dt>
-                            <dd class="col-7">{{ $user->plan->name }}</dd>
+                            <dd class="col-7">{{ $user->plan->name }} <span class="text-body-secondary">· {{ $user->plan->priceLabel() }}</span></dd>
                         @endif
                         <dt class="col-5 fw-normal text-body-secondary">Account expiry</dt>
                         <dd class="col-7">{{ $user->expires_at ? $user->expires_at->format('d M Y') : 'Never' }}</dd>
