@@ -1,4 +1,4 @@
-{{-- Expects: $action (form URL) --}}
+{{-- Expects: $action (form URL); optional $forgot (URL of "Forgot password?") --}}
 <form method="POST" action="{{ $action }}" novalidate>
     @csrf
 
@@ -14,7 +14,12 @@
     </div>
 
     <div class="mb-3">
-        <label for="password" class="form-label">Password</label>
+        <div class="d-flex justify-content-between align-items-baseline">
+            <label for="password" class="form-label">Password</label>
+            @isset($forgot)
+                <a href="{{ $forgot }}" class="small">Forgot password?</a>
+            @endisset
+        </div>
         <div class="input-group has-validation">
             <span class="input-group-text"><i class="bi bi-lock"></i></span>
             <input id="password" type="password" name="password"

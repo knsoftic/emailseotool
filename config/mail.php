@@ -47,6 +47,8 @@ return [
             'password' => env('MAIL_PASSWORD'),
             'timeout' => null,
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
+            // false for 127.0.0.1 on the mail server: its certificate is for mail.<domain>.
+            'verify_peer' => env('MAIL_VERIFY_PEER', true),
         ],
 
         'ses' => [
@@ -113,6 +115,12 @@ return [
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
+    ],
+
+    // Look of the system emails (resources/views/mail/hunario.css).
+    'markdown' => [
+        'theme' => 'hunario',
+        'paths' => [resource_path('views/vendor/mail')],
     ],
 
 ];

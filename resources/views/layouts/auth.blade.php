@@ -11,6 +11,10 @@
                 <p class="text-body-secondary mb-0">@yield('subtitle')</p>
             </div>
 
+            @if (session('status'))
+                <div class="alert alert-success small" role="status"><i class="bi bi-check-circle me-1"></i>{{ session('status') }}</div>
+            @endif
+
             <div class="card">
                 <div class="card-body p-4">
                     @yield('content')

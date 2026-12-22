@@ -34,6 +34,13 @@
                 @csrf
                 <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-key me-1"></i> Reset password</button>
             </form>
+            <form method="POST" action="{{ route('admin.users.password-link', $user) }}"
+                  data-confirm="Email {{ $user->email }} a link to choose a password? Their current password keeps working until they use it.">
+                @csrf
+                <button type="submit" class="btn btn-outline-secondary" title="{{ $user->last_login_at ? 'Email a reset link' : 'Email the welcome email again' }}">
+                    <i class="bi bi-envelope-arrow-up me-1"></i> {{ $user->last_login_at ? 'Email password link' : 'Resend welcome email' }}
+                </button>
+            </form>
             <form method="POST" action="{{ route('admin.users.destroy', $user) }}"
                   data-confirm="Delete {{ $user->name }}{{ $user->emailAccounts->count() ? ' and their '.$user->emailAccounts->count().' mailbox(es)' : '' }}? This cannot be undone.">
                 @csrf
@@ -59,6 +66,21 @@
                 <div class="card-header">Details</div>
                 <div class="card-body">
                     <dl class="row small mb-0">
+                        <dt class="col-5 fw-normal text-body-secondary">Login email</dt>
+                        <dd class="col-7">
+                            <span class="text-break">{{ $user->email }}</span>
+                            @if ($user->hasVerifiedEmail())
+                                <span class="badge text-bg-success-subtle text-success-emphasis ms-1" title="Confirmed {{ \App\Support\Format::local($user->email_verified_at)->format('d M Y, H:i') }}"><i class="bi bi-patch-check-fill"></i> Confirmed</span>
+                            @else
+                                <span class="badge text-bg-warning-subtle text-warning-emphasis ms-1">Not confirmed</span>
+                                <form method="POST" action="{{ route('admin.users.confirm-email', $user) }}" class="d-inline"
+                                      data-confirm="Mark {{ $user->email }} as confirmed without the user clicking the link? Only do this when you know the address is theirs.">
+                                    @csrf
+                                    <button type="submit" class="btn btn-link btn-sm p-0 align-baseline ms-1">Mark as confirmed</button>
+                                </form>
+                                <div class="text-body-secondary">They confirm it with an emailed link at their next login.</div>
+                            @endif
+                        </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Phone</dt>
                         <dd class="col-7">{{ $user->phone ?: '—' }}</dd>
                         <dt class="col-5 fw-normal text-body-secondary">Plan</dt>

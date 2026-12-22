@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A user's preferences: light/dark theme and timezone.
+ * A user's preferences: light/dark theme, timezone and which emails they get.
  */
 class UserSetting extends Model
 {
@@ -23,11 +23,29 @@ class UserSetting extends Model
     protected $fillable = [
         'theme',
         'timezone',
+        'notify_new_mail',
+        'notify_campaigns',
+        'notify_account',
     ];
 
     protected $attributes = [
         'theme' => 'system',
+        'notify_new_mail' => true,
+        'notify_campaigns' => true,
+        'notify_account' => true,
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'notify_new_mail' => 'boolean',
+            'notify_campaigns' => 'boolean',
+            'notify_account' => 'boolean',
+        ];
+    }
 
     /**
      * @return BelongsTo<User, $this>

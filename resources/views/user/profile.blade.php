@@ -41,6 +41,13 @@
                                 <input id="email" type="email" name="email" value="{{ old('email', $user->email) }}" required
                                        @class(['form-control', 'is-invalid' => $errors->has('email')])>
                                 @error('email') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                                <div class="form-text">
+                                    @if ($user->hasVerifiedEmail())
+                                        <i class="bi bi-patch-check-fill text-success"></i> Confirmed. Password links and alerts go here.
+                                    @else
+                                        Password links and alerts go here.
+                                    @endif
+                                </div>
                             </div>
                             <div class="col-md-6">
                                 <label for="phone" class="form-label">Phone number <span class="text-body-secondary">(optional)</span></label>
@@ -98,6 +105,34 @@
 
                         <hr class="my-4">
                         <button type="submit" class="btn btn-primary">Save preferences</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card mt-3" id="email-notifications">
+                <div class="card-header"><i class="bi bi-envelope-paper me-1"></i> Email notifications</div>
+                <div class="card-body">
+                    <p class="small text-body-secondary">Sent to your login email, <strong>{{ $user->email }}</strong>.</p>
+                    <form method="POST" action="{{ route('profile.notifications') }}">
+                        @csrf
+                        @method('PUT')
+                        @foreach ([
+                            'notify_new_mail' => ['New emails while I am away', 'When emails arrive in your mailboxes and you have not had the panel open for '.config('notify.away_after_minutes').' minutes. At most one email every '.config('notify.new_mail_gap_minutes').' minutes.'],
+                            'notify_campaigns' => ['Campaign finished', 'When a campaign has sent all its emails, with the numbers.'],
+                            'notify_account' => ['Plan and storage reminders', 'A few days before your account ends, when it has ended, and when a mailbox is almost full.'],
+                        ] as $field => [$label, $help])
+                            <div class="form-check form-switch mb-2">
+                                <input type="hidden" name="{{ $field }}" value="0">
+                                <input class="form-check-input" type="checkbox" role="switch" name="{{ $field }}" value="1" id="{{ $field }}" @checked($user->wantsEmail(substr($field, 7)))>
+                                <label class="form-check-label" for="{{ $field }}">{{ $label }}</label>
+                                <div class="form-text mt-0">{{ $help }}</div>
+                            </div>
+                        @endforeach
+                        @if ($user->loginEmailIsOwnMailbox())
+                            <div class="alert alert-info small mt-2 mb-0">Your login email is one of your own mailboxes here, so "new emails while I am away" is not sent: it would only arrive in the same inbox. Use a personal address (such as Gmail) as your login email to get it.</div>
+                        @endif
+                        <p class="small text-body-secondary mt-2 mb-3">Security emails (password changed, new sign-in, two-factor login) are always sent.</p>
+                        <button type="submit" class="btn btn-primary">Save email choices</button>
                     </form>
                 </div>
             </div>

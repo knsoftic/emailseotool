@@ -51,6 +51,8 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
     // Users
     Route::patch('users/{user}/status', [UserController::class, 'toggleStatus'])->name('users.status');
     Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+    Route::post('users/{user}/password-link', [UserController::class, 'sendPasswordLink'])->middleware('throttle:10,1')->name('users.password-link');
+    Route::post('users/{user}/confirm-email', [UserController::class, 'confirmEmail'])->name('users.confirm-email');
     Route::post('users/{user}/login-as', [ImpersonationController::class, 'store'])->name('users.login-as');
     Route::post('users/{user}/plan', [UserController::class, 'givePlan'])->name('users.plan');
 

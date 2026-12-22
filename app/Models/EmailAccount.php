@@ -52,6 +52,7 @@ class EmailAccount extends Model
             'imap_enabled' => 'boolean',
             'smtp_enabled' => 'boolean',
             'last_synced_at' => 'datetime',
+            'notified_uidnext' => 'integer',
         ];
     }
 

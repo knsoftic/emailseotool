@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Notifications\PasswordChanged;
+use App\Support\SystemMail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
@@ -26,6 +28,7 @@ class PasswordController extends Controller
         ]);
 
         $request->user()->update(['password' => $validated['password']]);
+        SystemMail::send($request->user(), new PasswordChanged($request->ip()));
 
         return redirect()->route('dashboard')->with('success', 'Your password has been changed.');
     }

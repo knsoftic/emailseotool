@@ -111,6 +111,14 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+
+        // Link in the welcome email of a new user: set your password (3 days).
+        'welcome' => [
+            'provider' => 'users',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 60 * 72,
+            'throttle' => 0,
+        ],
     ],
 
     /*
@@ -125,5 +133,17 @@ return [
     */
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+
+    /*
+    | Users must confirm their login email (a link sent to it) before using
+    | the panel. A login email that is one of their own mailboxes counts as
+    | confirmed.
+    */
+    'verify_email' => (bool) env('AUTH_VERIFY_EMAIL', true),
+
+    // How long the link in the "confirm your email" email works.
+    'verification' => [
+        'expire' => 60 * 24,
+    ],
 
 ];

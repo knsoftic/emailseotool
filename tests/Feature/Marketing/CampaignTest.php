@@ -9,6 +9,7 @@ use App\Models\EmailAccount;
 use App\Models\EmailLog;
 use App\Models\EmailTemplate;
 use App\Models\User;
+use App\Notifications\CampaignFinished;
 use App\Services\Marketing\CampaignSender;
 use App\Services\Marketing\CampaignTracker;
 use App\Services\Webmail\MailStoreFactory;
@@ -16,6 +17,7 @@ use App\Services\Webmail\SmtpTransportFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Tests\Support\FakeMailStore;
 use Tests\Support\FakeWebmail;
@@ -254,6 +256,7 @@ class CampaignTest extends TestCase
 
     public function test_emails_go_out_at_the_campaign_speed_with_an_unsubscribe_link(): void
     {
+        Notification::fake();
         $contacts = [
             $this->contact(['domain' => 'a.test', 'site_name' => 'Alpha Times', 'contact_name' => 'Sara', 'emails' => ['sara@a.test']]),
             $this->contact(['domain' => 'b.test', 'emails' => ['ed@b.test']]),
@@ -289,6 +292,12 @@ class CampaignTest extends TestCase
         $this->assertSame(1, $sender->run()['sent']);
         $this->assertSame(Campaign::STATUS_COMPLETED, $campaign->fresh()->status);
         $this->assertSame(0, $campaign->recipients()->where('status', 'pending')->count());
+
+        // The owner gets an email with the numbers.
+        Notification::assertSentToTimes($this->user, CampaignFinished::class, 1);
+        $mail = Notification::sent($this->user, CampaignFinished::class)->first()->toMail($this->user);
+        $this->assertStringContainsString('has finished', $mail->subject);
+        $this->assertContains('**Sent:** 3', $mail->introLines);
     }
 
     public function test_the_daily_limit_makes_the_campaign_wait_until_tomorrow(): void

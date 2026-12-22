@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\User;
+use App\Notifications\TwoFactorChanged;
 use App\Services\Auth\TwoFactor;
 use App\Support\Activity;
 use App\Support\Impersonation;
+use App\Support\SystemMail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -84,6 +86,9 @@ class TwoFactorSettingsController extends Controller
         $codes = $this->twoFactor->enable($account, $secret, $step);
         $request->session()->forget(self::SETUP_KEY.$guard);
         $this->log($account, 'security.two_factor_on', 'Turned on two-factor login');
+        if ($account instanceof User) {
+            SystemMail::send($account, new TwoFactorChanged(true));
+        }
 
         return redirect()->route($this->routeNames($guard)['show'])
             ->with('success', 'Two-factor login is on. From now on you also enter a code from the app when you sign in.')
@@ -132,6 +137,9 @@ class TwoFactorSettingsController extends Controller
         if ($account->hasTwoFactor()) {
             $this->twoFactor->disable($account);
             $this->log($account, 'security.two_factor_off', 'Turned off two-factor login');
+            if ($account instanceof User) {
+                SystemMail::send($account, new TwoFactorChanged(false));
+            }
         }
 
         return redirect()->route($this->routeNames($guard)['show'])

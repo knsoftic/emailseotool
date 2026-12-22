@@ -4,6 +4,9 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\UserSetting;
+use App\Notifications\EmailChanged;
+use App\Support\Activity;
+use App\Support\SystemMail;
 use DateTimeZone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -57,13 +60,48 @@ class ProfileController extends Controller
             );
         }
 
-        $user->update([
+        $old = (string) $user->email;
+        $changed = $data['email'] !== Str::lower($old);
+
+        $user->fill([
             'name' => $data['name'],
             'email' => $data['email'],
             'phone' => $data['phone'],
         ]);
+        if ($changed) {
+            // The new address must be confirmed (see EnsureEmailIsConfirmed).
+            $user->email_verified_at = null;
+        }
+        $user->save();
 
-        return redirect()->route('profile.edit')->with('success', 'Your profile has been saved.');
+        if (! $changed) {
+            return redirect()->route('profile.edit')->with('success', 'Your profile has been saved.');
+        }
+
+        Activity::record($user, 'security.email_changed', "Changed the login email from {$old} to {$user->email}");
+        SystemMail::send($old, new EmailChanged($old, $user->email));
+
+        if ($user->hasConfirmedEmail()) {
+            return redirect()->route('profile.edit')->with('success', 'Your profile has been saved. Log in with '.$user->email.' from now on.');
+        }
+
+        $user->sendEmailVerificationNotification();
+        $request->session()->put('verification_sent_to', $user->email);
+
+        return redirect()->route('verification.notice')
+            ->with('status', 'Your login email is now '.$user->email.'. Confirm it with the link we sent there.');
+    }
+
+    /** Which emails the user gets (security emails always go out). */
+    public function updateNotifications(Request $request): RedirectResponse
+    {
+        $request->user()->settings()->updateOrCreate([], [
+            'notify_new_mail' => $request->boolean('notify_new_mail'),
+            'notify_campaigns' => $request->boolean('notify_campaigns'),
+            'notify_account' => $request->boolean('notify_account'),
+        ]);
+
+        return redirect()->to(route('profile.edit').'#email-notifications')->with('success', 'Your email notification choices have been saved.');
     }
 
     public function updateSettings(Request $request): RedirectResponse

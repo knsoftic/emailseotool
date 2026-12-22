@@ -6,12 +6,14 @@ use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\EmailAccount;
 use App\Models\EmailTemplate;
+use App\Notifications\CampaignFinished;
 use App\Services\Mail\SendLimiter;
 use App\Services\Webmail\ComposedMail;
 use App\Services\Webmail\MailSender;
 use App\Services\Webmail\MailStore;
 use App\Services\Webmail\MailStoreFactory;
 use App\Services\Webmail\WebmailException;
+use App\Support\SystemMail;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\Mime\Address;
@@ -271,6 +273,11 @@ class CampaignSender
             'next_send_at' => null,
             'notice' => null,
         ])->save();
+
+        $user = $campaign->user;
+        if ($user !== null && $user->wantsEmail('campaigns')) {
+            SystemMail::send($user, new CampaignFinished($campaign));
+        }
     }
 
     private function wait(Campaign $campaign, string $notice, \DateTimeInterface $until): void

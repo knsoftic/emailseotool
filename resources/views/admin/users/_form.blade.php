@@ -39,7 +39,7 @@
         @error('password')
             <div class="invalid-feedback">{{ $message }}</div>
         @else
-            <div class="form-text">{{ $user->exists ? 'Leave blank to keep the current password.' : 'Leave blank to generate one. It is shown once after saving.' }}</div>
+            <div class="form-text">{{ $user->exists ? 'Leave blank to keep the current password.' : 'Leave blank: with the welcome email below, the user chooses their own password.' }}</div>
         @enderror
     </div>
 
@@ -47,6 +47,17 @@
         <label for="password_confirmation" class="form-label">Confirm password</label>
         <input id="password_confirmation" type="password" name="password_confirmation" class="form-control" autocomplete="new-password">
     </div>
+
+    @unless ($user->exists)
+        <div class="col-12">
+            <div class="form-check">
+                <input type="hidden" name="send_welcome" value="0">
+                <input class="form-check-input" type="checkbox" name="send_welcome" value="1" id="send_welcome" @checked(old('send_welcome', '1') === '1')>
+                <label class="form-check-label" for="send_welcome">Email the login details to the user</label>
+                <div class="form-text mt-0">A welcome email to the address above, with their username and a link to set their own password (works 3 days). No password is ever sent by email.</div>
+            </div>
+        </div>
+    @endunless
 </div>
 
 <h2 class="h6 text-body-secondary text-uppercase small fw-semibold mt-4 mb-3">Limits &amp; status</h2>

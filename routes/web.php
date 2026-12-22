@@ -4,7 +4,9 @@ use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Auth\TwoFactorSettingsController;
 use App\Http\Controllers\UnsubscribeController;
+use App\Http\Controllers\User\Auth\EmailVerificationController;
 use App\Http\Controllers\User\Auth\LoginController;
+use App\Http\Controllers\User\Auth\PasswordResetController;
 use App\Http\Controllers\User\ComposeController;
 use App\Http\Controllers\User\DashboardController;
 use App\Http\Controllers\User\EmailAccountController;
@@ -33,14 +35,31 @@ Route::middleware('guest')->group(function () {
     // Second step when two-factor login is on.
     Route::get('/two-factor', [TwoFactorChallengeController::class, 'createUser'])->name('two-factor.challenge');
     Route::post('/two-factor', [TwoFactorChallengeController::class, 'storeUser'])->middleware('throttle:two-factor');
+
+    // Forgot password, and the "set your password" link of the welcome email.
+    Route::get('/forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:5,1')->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.store');
 });
 
+// Link of the "confirm your email" email: signed, works without logging in.
+Route::get('/verify-email/{id}/{hash}', [EmailVerificationController::class, 'verify'])
+    ->whereNumber('id')->middleware(['signed', 'throttle:6,1'])->name('verification.verify');
+
 Route::middleware(['auth', 'active'])->group(function () {
-    Route::get('/', DashboardController::class)->name('dashboard');
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     // An admin who used "Login as user" goes back to the admin panel.
     Route::post('/back-to-admin', [ImpersonationController::class, 'destroy'])->name('impersonation.leave');
+
+    // Until the login email is confirmed (App\Http\Middleware\EnsureEmailIsConfirmed).
+    Route::get('/verify-email', [EmailVerificationController::class, 'notice'])->name('verification.notice');
+    Route::post('/verify-email', [EmailVerificationController::class, 'send'])->middleware('throttle:3,1')->name('verification.send');
+});
+
+Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
+    Route::get('/', DashboardController::class)->name('dashboard');
 
     Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
@@ -125,6 +144,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('/profile/settings', [ProfileController::class, 'updateSettings'])->name('profile.settings');
+    Route::put('/profile/notifications', [ProfileController::class, 'updateNotifications'])->name('profile.notifications');
     Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])->name('profile.theme');
 });
 

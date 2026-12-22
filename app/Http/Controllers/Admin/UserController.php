@@ -5,17 +5,24 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
 use App\Models\User;
+use App\Notifications\PasswordChanged;
+use App\Notifications\PlanChanged;
+use App\Notifications\ResetPassword;
+use App\Notifications\TwoFactorChanged;
+use App\Notifications\WelcomeUser;
 use App\Services\Auth\TwoFactor;
 use App\Services\Mail\MailboxCleaner;
 use App\Services\Mail\MailServerException;
 use App\Services\PlanAssigner;
 use App\Services\UserUsage;
 use App\Support\MailboxPassword;
+use App\Support\SystemMail;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -84,9 +91,55 @@ class UserController extends Controller
             return $user;
         });
 
+        $created = "User {$user->name} created. They log in at ".route('login').'.';
+        $showPassword = $generated ? ['generated_password' => ['for' => $user->email, 'password' => $password, 'kind' => 'Login password']] : [];
+
+        if (! $request->boolean('send_welcome')) {
+            return redirect()->route('admin.users.show', $user)->with('success', $created)->with($showPassword);
+        }
+
+        // Welcome email: login details and a link to set their own password.
+        if ($this->sendWelcome($user)) {
+            return redirect()->route('admin.users.show', $user)
+                ->with('success', $created." Their login details and a link to set a password were emailed to {$user->email}.")
+                ->with($generated ? [] : $showPassword);
+        }
+
         return redirect()->route('admin.users.show', $user)
-            ->with('success', "User {$user->name} created. They log in at ".route('login').'.')
-            ->with($generated ? ['generated_password' => ['for' => $user->email, 'password' => $password, 'kind' => 'Login password']] : []);
+            ->with('success', $created)
+            ->with('warning', "The welcome email to {$user->email} could not be sent (details in storage/logs/laravel.log). Give them the password yourself.")
+            ->with($showPassword);
+    }
+
+    /** Welcome email with a "set your password" link (works 3 days). */
+    private function sendWelcome(User $user): bool
+    {
+        $token = PasswordBroker::broker('welcome')->createToken($user);
+
+        return SystemMail::send($user, new WelcomeUser($token));
+    }
+
+    /**
+     * Emails the user a link to choose a password: the welcome email when
+     * they never logged in, otherwise a reset link.
+     */
+    public function sendPasswordLink(User $user): RedirectResponse
+    {
+        $sent = $user->last_login_at === null
+            ? $this->sendWelcome($user)
+            : SystemMail::send($user, new ResetPassword(PasswordBroker::broker('users')->createToken($user)));
+
+        return $sent
+            ? back()->with('success', "A link to choose a password was emailed to {$user->email}.")
+            : back()->with('error', "The email to {$user->email} could not be sent (details in storage/logs/laravel.log).");
+    }
+
+    /** The admin vouches for the login email (e.g. the user cannot get the link). */
+    public function confirmEmail(User $user): RedirectResponse
+    {
+        $user->markEmailAsVerified();
+
+        return back()->with('success', "{$user->name}'s login email {$user->email} is marked as confirmed.");
     }
 
     public function show(User $user): View
@@ -126,6 +179,7 @@ class UserController extends Controller
 
         $renewal = $plans->isRenewal($user, $plan);
         $plans->give($user, $plan);
+        SystemMail::send($user->fresh(['plan']), new PlanChanged($plan, $renewal));
 
         $until = $user->expires_at ? 'until '.$user->expires_at->format('d M Y') : 'with no end date';
 
@@ -155,7 +209,12 @@ class UserController extends Controller
             unset($data['password']);
         }
 
-        $user->update($data);
+        $user->fill($data);
+        if ($user->isDirty('email')) {
+            // A new address must be confirmed by the user at their next login.
+            $user->email_verified_at = null;
+        }
+        $user->save();
 
         return redirect()->route('admin.users.show', $user)->with('success', 'User updated successfully.');
     }
@@ -193,6 +252,7 @@ class UserController extends Controller
         }
 
         $twoFactor->disable($user);
+        SystemMail::send($user, new TwoFactorChanged(false, byAdmin: true));
 
         return back()->with('success', "Two-factor login turned off for {$user->name}. They sign in with their password and can set it up again.");
     }
@@ -202,6 +262,7 @@ class UserController extends Controller
     {
         $password = MailboxPassword::generate(12);
         $user->update(['password' => $password]);
+        SystemMail::send($user, new PasswordChanged(byAdmin: true));
 
         return back()
             ->with('success', "New login password set for {$user->name}.")

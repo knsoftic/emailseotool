@@ -3,8 +3,12 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasTwoFactor;
+use App\Notifications\ResetPassword;
+use App\Notifications\VerifyEmail;
+use App\Support\SystemMail;
 use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,7 +20,7 @@ use Illuminate\Notifications\Notifiable;
  * Platform customer (e.g. "Usman"). Created by an admin, logs in to the user panel
  * with the "web" guard.
  */
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasTwoFactor, Notifiable;
@@ -65,6 +69,7 @@ class User extends Authenticatable
             'contact_limit' => 'integer',
             'expires_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'new_mail_notified_at' => 'datetime',
         ];
     }
 
@@ -186,6 +191,50 @@ class User extends Authenticatable
     public function localTime(?CarbonInterface $date): ?CarbonInterface
     {
         return $date?->copy()->setTimezone($this->settings->timezoneName());
+    }
+
+    /**
+     * Whether the user wants this kind of email: "new_mail" (new email while
+     * away), "campaigns" (a campaign finished) or "account" (plan and storage
+     * reminders). Security emails always go out.
+     */
+    public function wantsEmail(string $kind): bool
+    {
+        return (bool) ($this->settings->{'notify_'.$kind} ?? true);
+    }
+
+    /** The login email is one of the user's own mailboxes here. */
+    public function loginEmailIsOwnMailbox(): bool
+    {
+        return $this->emailAccounts()->where('email', mb_strtolower((string) $this->email))->exists();
+    }
+
+    /**
+     * Confirmed login email. One of the user's own mailboxes counts as
+     * confirmed (and is marked so): the administrator created it for them.
+     */
+    public function hasConfirmedEmail(): bool
+    {
+        if ($this->hasVerifiedEmail()) {
+            return true;
+        }
+        if ($this->loginEmailIsOwnMailbox()) {
+            return $this->markEmailAsVerified();
+        }
+
+        return false;
+    }
+
+    /** "Confirm your email" link (App\Notifications\VerifyEmail). */
+    public function sendEmailVerificationNotification(): void
+    {
+        SystemMail::send($this, new VerifyEmail);
+    }
+
+    /** "Forgot password" link (the password broker calls this). */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        SystemMail::send($this, new ResetPassword($token));
     }
 
     public function isExpired(): bool
