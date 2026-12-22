@@ -46,7 +46,7 @@ class CampaignController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $campaigns = $user->campaigns()->with('emailAccount')->latest()->paginate(20);
+        $campaigns = $user->campaigns()->with('emailAccount', 'senders')->latest()->paginate(20);
 
         $counts = CampaignRecipient::query()
             ->whereIn('campaign_id', $campaigns->pluck('id'))
@@ -123,10 +123,22 @@ class CampaignController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        // The mailboxes to send from (email_account_id: one, as forms before sent it).
+        $ids = $request->has('email_account_ids')
+            ? (array) $request->input('email_account_ids')
+            : array_filter([$request->input('email_account_id')]);
+        $ids = array_values(array_unique(array_map('intval', array_filter($ids, 'is_numeric'))));
+        $request->merge(['email_account_ids' => $ids]);
+        $accounts = $user->emailAccounts()->with('domain')->whereIn('id', $ids)->orderBy('email')->get();
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'email_account_ids' => ['required', 'array', function (string $attribute, mixed $value, \Closure $fail) use ($accounts, $ids) {
+                if ($accounts->count() !== count($ids)) {
+                    $fail('Choose your own mailboxes to send from.');
+                }
+            }],
             'email_template_id' => ['required', 'integer', Rule::exists('email_templates', 'id')->where('user_id', $user->id)],
-            'email_account_id' => ['required', 'integer', Rule::exists('email_accounts', 'id')->where('user_id', $user->id)],
             'send_to' => ['required', Rule::in(['first', 'all'])],
             'per_hour' => ['required', 'integer', Rule::in(Campaign::SPEEDS)],
             'when' => ['required', Rule::in(['now', 'later'])],
@@ -135,18 +147,17 @@ class CampaignController extends Controller
         ], [
             'email_template_id.required' => 'Choose the template to send.',
             'email_template_id.exists' => 'Choose one of your templates.',
-            'email_account_id.required' => 'Choose the mailbox the emails are sent from.',
-            'email_account_id.exists' => 'Choose one of your mailboxes.',
+            'email_account_ids.required' => 'Choose at least one of your mailboxes to send from.',
             'scheduled_at.required_if' => 'Choose the date and time to start sending.',
             'confirm_consent.accepted' => 'Please confirm that these contacts may be emailed.',
         ]);
 
-        $account = EmailAccount::with('domain')->findOrFail($data['email_account_id']);
-        if (! $account->is_active || ! $account->smtp_enabled || ($account->domain !== null && ! $account->domain->is_active)) {
-            throw ValidationException::withMessages(['email_account_id' => "{$account->email} cannot send email right now (disabled, or SMTP access is off)."]);
+        $blocked = $accounts->reject(fn (EmailAccount $a) => $a->is_active && $a->smtp_enabled && ($a->domain === null || $a->domain->is_active));
+        if ($blocked->isNotEmpty()) {
+            throw ValidationException::withMessages(['email_account_ids' => $blocked->pluck('email')->join(', ', ' and ').' cannot send email right now (disabled, or SMTP access is off).']);
         }
         if ((int) $user->daily_send_limit <= 0) {
-            throw ValidationException::withMessages(['email_account_id' => 'Sending email is turned off for your account. Please ask the administrator.']);
+            throw ValidationException::withMessages(['email_account_ids' => 'Sending email is turned off for your account. Please ask the administrator.']);
         }
 
         $scheduledAt = null;
@@ -166,9 +177,9 @@ class CampaignController extends Controller
             throw ValidationException::withMessages(['filters' => 'No contact matches these filters (contacts need an email, and unsubscribed contacts are left out). Change the filters and try again.']);
         }
 
-        $campaign = DB::transaction(function () use ($user, $data, $account, $template, $filters, $rows, $scheduledAt) {
+        $campaign = DB::transaction(function () use ($user, $data, $accounts, $template, $filters, $rows, $scheduledAt) {
             $campaign = $user->campaigns()->create([
-                'email_account_id' => $account->id,
+                'email_account_id' => $accounts->first()->id,
                 'email_template_id' => $template->id,
                 'name' => $data['name'],
                 'subject' => $template->subject,
@@ -180,6 +191,7 @@ class CampaignController extends Controller
                 'scheduled_at' => $scheduledAt,
                 'next_send_at' => $scheduledAt,
             ]);
+            $campaign->senders()->attach($accounts->modelKeys());
 
             $now = now();
             foreach (array_chunk($rows, 200) as $chunk) {
@@ -219,7 +231,7 @@ class CampaignController extends Controller
         $like = '%'.addcslashes($search, '%_\\').'%';
 
         $recipients = $campaign->recipients()
-            ->with('contact:id,status,niche,da,dr,price')
+            ->with('contact:id,status,niche,da,dr,price', 'emailAccount:id,email')
             ->when(self::TABS[$tab] !== null, fn ($q) => $q->whereIn('status', self::TABS[$tab]))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('email', 'like', $like)
                 ->orWhere('domain', 'like', $like)->orWhere('site_name', 'like', $like)))
@@ -230,7 +242,7 @@ class CampaignController extends Controller
             ->paginate(50)
             ->withQueryString();
 
-        $campaign->load('emailAccount', 'template');
+        $campaign->load('emailAccount', 'senders', 'template');
 
         return view('user.marketing.campaigns.report', [
             'campaign' => $campaign,

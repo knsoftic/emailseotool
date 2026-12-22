@@ -14,6 +14,7 @@ use App\Services\Webmail\MailStore;
 use App\Services\Webmail\MailStoreFactory;
 use App\Services\Webmail\WebmailException;
 use App\Support\SystemMail;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\Mime\Address;
@@ -22,8 +23,9 @@ use Throwable;
 /**
  * Sends the campaign emails that are due (run every minute by campaigns:send).
  *
- * Each campaign sends at its own speed (emails an hour), from its mailbox,
- * through the same mail server path as the webmail: the mail server's answer
+ * Each campaign sends at its own speed (emails an hour), from its mailboxes
+ * (several: each email from one of them, in turn, in random order), through
+ * the same mail server path as the webmail: the mail server's answer
  * decides whether an email counts as sent. The user's daily sending limit is
  * respected; when it is used up, the campaign waits for the next day.
  */
@@ -89,9 +91,9 @@ class CampaignSender
     public function sendDue(Campaign $campaign): array
     {
         $done = ['sent' => 0, 'failed' => 0];
-        $campaign->loadMissing('user', 'emailAccount.domain');
+        $campaign->loadMissing('user');
         $user = $campaign->user;
-        $account = $campaign->emailAccount;
+        $accounts = $campaign->sendingAccounts()->filter(fn (EmailAccount $a) => $a->user_id === $user->id)->values();
 
         if (! $campaign->recipients()->where('status', 'pending')->exists()) {
             $this->complete($campaign);
@@ -99,11 +101,16 @@ class CampaignSender
             return $done;
         }
 
+        // Mailboxes that can send now; the others are left out until they can again.
+        $usable = $accounts->filter(fn (EmailAccount $a) => $a->is_active && $a->smtp_enabled && ($a->domain === null || $a->domain->is_active))->values();
+        $only = $accounts->count() === 1 ? $accounts->first() : null;
+
         $stop = match (true) {
             ! $user->canLogIn() => 'Your account cannot send email right now (disabled or expired).',
-            $account === null || $account->user_id !== $user->id => 'The mailbox of this campaign no longer exists. Cancel the campaign and make a new one.',
-            ! $account->is_active || ($account->domain !== null && ! $account->domain->is_active) => "The mailbox {$account->email} is disabled. The campaign continues when it is enabled again (Resume).",
-            ! $account->smtp_enabled => "Sending is turned off for {$account->email} (SMTP access). Please ask the administrator, then press Resume.",
+            $accounts->isEmpty() => 'The mailbox of this campaign no longer exists. Cancel the campaign and make a new one.',
+            $only !== null && (! $only->is_active || ($only->domain !== null && ! $only->domain->is_active)) => "The mailbox {$only->email} is disabled. The campaign continues when it is enabled again (Resume).",
+            $only !== null && ! $only->smtp_enabled => "Sending is turned off for {$only->email} (SMTP access). Please ask the administrator, then press Resume.",
+            $usable->isEmpty() => 'None of the mailboxes of this campaign can send right now (disabled, or SMTP access is off). It continues when one can again (Resume).',
             (int) $user->daily_send_limit <= 0 => 'Sending email is turned off for your account. Please ask the administrator, then press Resume.',
             default => null,
         };
@@ -123,13 +130,15 @@ class CampaignSender
 
         $batch = min($left, max(1, intdiv($campaign->per_hour, 60)));
 
-        try {
-            $store = $this->stores->open($account);
-        } catch (WebmailException $e) {
-            $this->wait($campaign, 'The mail server did not answer: '.$e->getMessage().' Trying again in '.self::RETRY_MINUTES.' minutes.', now()->addMinutes(self::RETRY_MINUTES));
+        // Emails each mailbox already sent for this campaign: the next one goes
+        // from a mailbox that sent the fewest (random among those).
+        $sentBy = $campaign->recipients()->whereNotNull('email_account_id')
+            ->selectRaw('email_account_id, count(*) as total')->groupBy('email_account_id')
+            ->pluck('total', 'email_account_id')->map(fn ($n) => (int) $n)->all();
 
-            return $done;
-        }
+        /** @var array<int, MailStore> $open */
+        $open = [];
+        $lastError = '';
 
         $campaign->forceFill([
             'status' => Campaign::STATUS_SENDING,
@@ -140,7 +149,17 @@ class CampaignSender
             $recipients = $campaign->recipients()->where('status', 'pending')->with('contact')->orderBy('id')->limit($batch)->get();
 
             foreach ($recipients as $recipient) {
+                [$account, $store] = $this->pickMailbox($usable, $sentBy, $open, $lastError);
+                if ($account === null) {
+                    $this->wait($campaign, 'The mail server did not answer: '.$lastError.' Trying again in '.self::RETRY_MINUTES.' minutes.', now()->addMinutes(self::RETRY_MINUTES));
+
+                    return $done;
+                }
+
                 $outcome = $this->sendOne($campaign, $recipient, $account, $store);
+                if (in_array($outcome, ['sent', 'failed'], true)) {
+                    $sentBy[$account->id] = ($sentBy[$account->id] ?? 0) + 1;
+                }
 
                 if ($outcome === 'sent') {
                     $done['sent']++;
@@ -157,7 +176,9 @@ class CampaignSender
                 }
             }
         } finally {
-            $store->close();
+            foreach ($open as $store) {
+                $store->close();
+            }
         }
 
         if (! $campaign->recipients()->where('status', 'pending')->exists()) {
@@ -174,6 +195,37 @@ class CampaignSender
         ])->save();
 
         return $done;
+    }
+
+    /**
+     * The mailbox for the next email: among the usable ones that sent the
+     * fewest emails of this campaign, a random one. A mailbox whose
+     * connection fails is left out for this run.
+     *
+     * @param  Collection<int, EmailAccount>  $usable
+     * @param  array<int, int>  $sentBy
+     * @param  array<int, MailStore>  $open
+     * @return array{0: ?EmailAccount, 1: ?MailStore}
+     */
+    private function pickMailbox(Collection &$usable, array $sentBy, array &$open, string &$lastError): array
+    {
+        while ($usable->isNotEmpty()) {
+            $fewest = $usable->min(fn (EmailAccount $a) => $sentBy[$a->id] ?? 0);
+            $account = $usable->filter(fn (EmailAccount $a) => ($sentBy[$a->id] ?? 0) === $fewest)->random();
+
+            if (isset($open[$account->id])) {
+                return [$account, $open[$account->id]];
+            }
+
+            try {
+                return [$account, $open[$account->id] = $this->stores->open($account)];
+            } catch (WebmailException $e) {
+                $lastError = $e->getMessage();
+                $usable = $usable->reject(fn (EmailAccount $a) => $a->id === $account->id)->values();
+            }
+        }
+
+        return [null, null];
     }
 
     /**
@@ -250,13 +302,14 @@ class CampaignSender
             }
 
             // The mail server refused this address or email.
-            $recipient->fill(['status' => 'failed', 'error' => Str::limit($message, 290)])->save();
+            $recipient->fill(['status' => 'failed', 'email_account_id' => $account->id, 'error' => Str::limit($message, 290)])->save();
 
             return 'failed';
         }
 
         $recipient->fill([
             'status' => 'sent',
+            'email_account_id' => $account->id,
             'message_id' => Str::limit($result->messageId, 250, ''),
             'sent_at' => now(),
             'error' => $result->warning !== null ? Str::limit($result->warning, 290) : null,

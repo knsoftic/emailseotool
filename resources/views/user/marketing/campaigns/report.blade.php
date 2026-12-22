@@ -36,7 +36,10 @@
                 @include('user.marketing.campaigns._status', ['status' => $campaign->status, 'kind' => 'campaign'])
             </h1>
             <p class="text-break">
-                From <strong>{{ $campaign->emailAccount?->email ?? 'a deleted mailbox' }}</strong>
+                @php
+                    $from = $campaign->sendingAccounts();
+                @endphp
+                From <strong>{{ $from->isEmpty() ? 'a deleted mailbox' : $from->pluck('email')->join(', ') }}</strong>{{ $from->count() > 1 ? ' (in turn, random order)' : '' }}
                 · {{ $campaign->per_hour }} emails an hour
                 · {{ $campaign->send_to === 'all' ? 'every email of a contact' : 'first email of each contact' }}
                 · template: {{ $campaign->template?->name ?? 'deleted (its text was kept)' }}
@@ -164,7 +167,12 @@
                                     @endif
                                 </div>
                             </td>
-                            <td class="text-break small">{{ $r->email }}</td>
+                            <td class="text-break small">
+                                {{ $r->email }}
+                                @if ($from->count() > 1 && $r->emailAccount)
+                                    <div class="text-body-secondary">from {{ $r->emailAccount->email }}</div>
+                                @endif
+                            </td>
                             <td>
                                 @include('user.marketing.campaigns._status', ['status' => $r->status])
                                 @if ($r->status === 'replied' && $r->reply_subject)
@@ -180,8 +188,8 @@
                                 {{ $at ? $user->localTime($at)->format('d M, H:i') : '–' }}
                             </td>
                             <td class="text-end text-nowrap">
-                                @if ($r->status === 'replied' && $r->reply_uid && $campaign->email_account_id)
-                                    <a href="{{ route('mail.show', ['account' => $campaign->email_account_id, 'uid' => $r->reply_uid, 'folder' => 'INBOX']) }}" class="btn btn-sm btn-success">
+                                @if ($r->status === 'replied' && $r->reply_uid && ($r->email_account_id ?? $campaign->email_account_id))
+                                    <a href="{{ route('mail.show', ['account' => $r->email_account_id ?? $campaign->email_account_id, 'uid' => $r->reply_uid, 'folder' => 'INBOX']) }}" class="btn btn-sm btn-success">
                                         <i class="bi bi-envelope-open me-1"></i> Read reply
                                     </a>
                                 @endif
@@ -212,7 +220,7 @@
 
         <div class="card-body border-top small text-body-secondary">
             <strong>Sent</strong>: your mail server took the email. <strong>Delivered</strong>: the receiving server accepted it.
-            <strong>Replied</strong>: an answer came to {{ $campaign->emailAccount?->email ?? 'the mailbox' }} (automatic out-of-office answers do not count).
+            <strong>Replied</strong>: an answer came to {{ $from->count() === 1 ? $from->first()->email : 'the mailbox that sent the email' }} (automatic out-of-office answers do not count).
             Delivery and replies are checked every few minutes.
         </div>
     </div>

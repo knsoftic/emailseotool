@@ -195,17 +195,29 @@
                                 @endif
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label" for="c-account">Send from</label>
+                                <div class="form-label" id="c-account-label">Send from</div>
                                 @if ($accounts->isEmpty())
                                     <div class="alert alert-warning py-2 mb-0">None of your mailboxes can send email (disabled or SMTP off). Please ask the administrator.</div>
                                 @else
-                                    <select id="c-account" name="email_account_id" @class(['form-select', 'is-invalid' => $errors->has('email_account_id')]) required>
+                                    @php
+                                        $chosen = array_map('intval', (array) old('email_account_ids', $accounts->modelKeys()));
+                                    @endphp
+                                    <div role="group" aria-labelledby="c-account-label" @class(['border rounded px-3 py-2', 'border-danger' => $errors->has('email_account_ids')])>
                                         @foreach ($accounts as $account)
-                                            <option value="{{ $account->id }}" @selected((int) old('email_account_id') === $account->id)>{{ $account->email }}</option>
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="checkbox" name="email_account_ids[]" value="{{ $account->id }}" id="c-account-{{ $account->id }}" @checked(in_array($account->id, $chosen, true))>
+                                                <label class="form-check-label text-break" for="c-account-{{ $account->id }}">{{ $account->email }}</label>
+                                            </div>
                                         @endforeach
-                                    </select>
-                                    @error('email_account_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                                    <div class="form-text">Replies come to this mailbox and are found automatically.</div>
+                                    </div>
+                                    @error('email_account_ids')<div class="small text-danger mt-1">{{ $message }}</div>@enderror
+                                    <div class="form-text">
+                                        @if ($accounts->count() > 1)
+                                            With several mailboxes, each email goes from one of them, in turn, in random order: they share the work. Replies come to the mailbox that sent the email and are found automatically.
+                                        @else
+                                            Replies come to this mailbox and are found automatically.
+                                        @endif
+                                    </div>
                                 @endif
                             </div>
                         </div>

@@ -18,7 +18,8 @@ use Illuminate\Support\Str;
  *
  * - delivered / bounced: from the mail server's log (email_logs, written by
  *   mail:import-log), matched by Message-ID;
- * - replied: answers in the sending mailbox's Inbox, matched by the
+ * - replied: answers in the Inbox of the mailbox the email went out from
+ *   (each recipient keeps it: a campaign can send from several), matched by the
  *   In-Reply-To / References headers, or by the sender's address. Automatic
  *   answers (out of office) do not count.
  */
@@ -88,11 +89,13 @@ class CampaignTracker
         $since = now()->subDays(self::DAYS);
         $found = 0;
 
-        $accountIds = Campaign::query()
-            ->whereNotNull('email_account_id')
-            ->whereHas('recipients', fn ($q) => $q->whereIn('status', ['sent', 'delivered'])->where('sent_at', '>=', $since))
-            ->distinct()
-            ->pluck('email_account_id');
+        $sent = CampaignRecipient::query()->whereIn('status', ['sent', 'delivered'])->where('sent_at', '>=', $since);
+        $accountIds = (clone $sent)->whereNotNull('email_account_id')->distinct()->pluck('email_account_id')
+            // Emails without their mailbox noted (sent before it was): the campaign's mailbox.
+            ->merge(Campaign::query()->whereNotNull('email_account_id')
+                ->whereIn('id', (clone $sent)->whereNull('email_account_id')->select('campaign_id'))
+                ->pluck('email_account_id'))
+            ->unique()->values();
 
         foreach (EmailAccount::with('domain')->whereIn('id', $accountIds)->get() as $account) {
             try {
@@ -108,7 +111,9 @@ class CampaignTracker
     public function repliesFor(EmailAccount $account, Carbon $since): int
     {
         $waiting = CampaignRecipient::query()
-            ->whereIn('campaign_id', Campaign::where('email_account_id', $account->id)->select('id'))
+            ->where(fn ($q) => $q->where('email_account_id', $account->id)
+                ->orWhere(fn ($old) => $old->whereNull('email_account_id')
+                    ->whereIn('campaign_id', Campaign::where('email_account_id', $account->id)->select('id'))))
             ->whereIn('status', ['sent', 'delivered'])
             ->where('sent_at', '>=', $since)
             ->get();

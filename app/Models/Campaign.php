@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -55,10 +57,37 @@ class Campaign extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** @return BelongsTo<EmailAccount, $this> */
+    /** @return BelongsTo<EmailAccount, $this> the first mailbox chosen (see senders()) */
     public function emailAccount(): BelongsTo
     {
         return $this->belongsTo(EmailAccount::class);
+    }
+
+    /**
+     * The mailboxes the emails go out from: each email from one of them, in
+     * turn, in random order.
+     *
+     * @return BelongsToMany<EmailAccount, $this>
+     */
+    public function senders(): BelongsToMany
+    {
+        return $this->belongsToMany(EmailAccount::class, 'campaign_email_account')->orderBy('email');
+    }
+
+    /**
+     * The sending mailboxes (the first mailbox for a campaign without a list).
+     *
+     * @return Collection<int, EmailAccount>
+     */
+    public function sendingAccounts(): Collection
+    {
+        $this->loadMissing('senders.domain', 'emailAccount.domain');
+
+        if ($this->senders->isNotEmpty()) {
+            return $this->senders;
+        }
+
+        return new Collection(array_filter([$this->emailAccount]));
     }
 
     /** @return BelongsTo<EmailTemplate, $this> */

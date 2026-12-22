@@ -221,7 +221,7 @@ class CampaignTest extends TestCase
         ];
 
         $this->actingAs($this->user)->post(route('marketing.campaigns.store'), $form)
-            ->assertSessionHasErrors(['email_template_id', 'email_account_id']);
+            ->assertSessionHasErrors(['email_template_id', 'email_account_ids']);
 
         $this->post(route('marketing.campaigns.store'), [
             'email_template_id' => $this->template->id, 'email_account_id' => $this->account->id,
@@ -334,6 +334,74 @@ class CampaignTest extends TestCase
         $this->assertSame(Campaign::STATUS_PAUSED, $second->fresh()->status);
         $this->assertStringContainsString('Sending is turned off for usman@shop.test', $second->fresh()->notice);
         $this->assertSame('pending', $second->recipients()->value('status'));
+    }
+
+    public function test_a_campaign_shares_its_emails_between_several_mailboxes_in_random_order(): void
+    {
+        $second = EmailAccount::factory()->create([
+            'user_id' => $this->user->id, 'domain_id' => $this->account->domain_id, 'local_part' => 'sales', 'email' => 'sales@shop.test',
+        ]);
+        $other = EmailAccount::factory()->create(); // another user's mailbox
+        foreach (range(1, 6) as $i) {
+            $this->contact(['domain' => "site{$i}.test", 'emails' => ["ed@site{$i}.test"]]);
+        }
+
+        // The form offers all mailboxes, all ticked.
+        $this->actingAs($this->user)->get(route('marketing.campaigns.create'))
+            ->assertSee('name="email_account_ids[]" value="'.$this->account->id.'"', false)
+            ->assertSee('name="email_account_ids[]" value="'.$second->id.'"', false)
+            ->assertSee('in turn, in random order');
+
+        $form = [
+            'name' => 'Shared', 'email_template_id' => $this->template->id, 'send_to' => 'first', 'per_hour' => 120,
+            'when' => 'now', 'filters' => ['outreach' => 'any'], 'confirm_consent' => '1',
+        ];
+        $this->post(route('marketing.campaigns.store'), $form + ['email_account_ids' => [$this->account->id, $other->id]])
+            ->assertSessionHasErrors('email_account_ids');
+        $this->post(route('marketing.campaigns.store'), $form + ['email_account_ids' => []])
+            ->assertSessionHasErrors('email_account_ids');
+        $this->post(route('marketing.campaigns.store'), $form + ['email_account_ids' => [$this->account->id, $second->id]])
+            ->assertSessionHasNoErrors();
+
+        $campaign = Campaign::sole();
+        $this->assertSame(['sales@shop.test', 'usman@shop.test'], $campaign->senders->pluck('email')->all());
+
+        $sender = app(CampaignSender::class);
+        foreach (range(1, 3) as $minute) {
+            $sender->run();
+            $this->travel(61)->seconds();
+        }
+
+        // Every email went out, from one of the two, three each.
+        $this->assertSame(0, $campaign->recipients()->where('status', 'pending')->count());
+        $by = $campaign->recipients()->pluck('email_account_id')->countBy()->all();
+        ksort($by);
+        $this->assertSame([$this->account->id => 3, $second->id => 3], $by);
+        $this->assertCount(3, $this->box->mail['Sent']);
+        $this->assertCount(3, $this->webmail->store($second)->mail['Sent']);
+        foreach ($this->webmail->transport->sent as $mail) {
+            $recipient = $campaign->recipients()->where('email', $mail->getOriginalMessage()->getTo()[0]->getAddress())->sole();
+            $this->assertSame($recipient->emailAccount->email, $mail->getOriginalMessage()->getFrom()[0]->getAddress());
+        }
+
+        // A reply is found in the mailbox that sent that email.
+        $fromSales = $campaign->recipients()->where('email_account_id', $second->id)->first();
+        $this->webmail->store($second)->add('INBOX', ['fromEmail' => $fromSales->email, 'subject' => 'Re: Guest post', 'inReplyTo' => $fromSales->message_id]);
+        $this->assertSame(1, app(CampaignTracker::class)->run()['replied']);
+        $this->assertSame('replied', $fromSales->fresh()->status);
+
+        $report = $this->get(route('marketing.campaigns.report', $campaign))->assertOk();
+        $report->assertSee('sales@shop.test, usman@shop.test')->assertSee('from sales@shop.test')
+            ->assertSee(route('mail.show', ['account' => $second->id, 'uid' => $fromSales->fresh()->reply_uid, 'folder' => 'INBOX']), false);
+        $this->get(route('marketing.campaigns.index'))->assertSee('sales@shop.test +1 more');
+
+        // One mailbox switched off: the other carries on alone.
+        $this->account->update(['smtp_enabled' => false]);
+        $next = $this->campaign([$this->contact(['emails' => ['new@site9.test']])]);
+        $next->senders()->attach([$this->account->id, $second->id]);
+        $sender->run();
+        $this->assertSame('sent', $next->recipients()->value('status'));
+        $this->assertSame($second->id, $next->recipients()->value('email_account_id'));
     }
 
     public function test_delivered_bounced_and_replied_emails_are_found(): void

@@ -40,7 +40,10 @@
                             <td>
                                 <a href="{{ route('marketing.campaigns.report', $campaign) }}" class="fw-semibold text-decoration-none">{{ $campaign->name }}</a>
                                 <div class="small text-body-secondary text-truncate" style="max-width: 320px">
-                                    {{ $campaign->emailAccount?->email ?? 'Mailbox deleted' }} · {{ $campaign->per_hour }}/hour
+                                    @php
+                                        $from = $campaign->senders->isNotEmpty() ? $campaign->senders : collect(array_filter([$campaign->emailAccount]));
+                                    @endphp
+                                    {{ $from->first()?->email ?? 'Mailbox deleted' }}{{ $from->count() > 1 ? ' +'.($from->count() - 1).' more' : '' }} · {{ $campaign->per_hour }}/hour
                                 </div>
                             </td>
                             <td>

@@ -23,7 +23,7 @@ class CampaignRecipient extends Model
      * @var list<string>
      */
     protected $fillable = [
-        'contact_id', 'email', 'domain', 'site_name', 'status', 'attempts', 'message_id', 'token', 'error',
+        'contact_id', 'email_account_id', 'email', 'domain', 'site_name', 'status', 'attempts', 'message_id', 'token', 'error',
         'sent_at', 'delivered_at', 'replied_at', 'reply_uid', 'reply_subject', 'unsubscribed_at',
     ];
 
@@ -34,6 +34,7 @@ class CampaignRecipient extends Model
     {
         return [
             'attempts' => 'integer',
+            'email_account_id' => 'integer',
             'reply_uid' => 'integer',
             'sent_at' => 'datetime',
             'delivered_at' => 'datetime',
@@ -46,6 +47,12 @@ class CampaignRecipient extends Model
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
+    }
+
+    /** @return BelongsTo<EmailAccount, $this> the mailbox this email went out from */
+    public function emailAccount(): BelongsTo
+    {
+        return $this->belongsTo(EmailAccount::class);
     }
 
     /** @return BelongsTo<Contact, $this> */
