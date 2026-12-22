@@ -267,9 +267,9 @@
             later();
         }
     });
-    form.addEventListener('submit', () => {
-        // One click only: the campaign is made once.
-        if (submitBtn) {
+    form.addEventListener('submit', (event) => {
+        // One click only: the campaign is made once ("Save filters" posts the form elsewhere).
+        if (submitBtn && (!event.submitter || event.submitter === submitBtn)) {
             submitBtn.setAttribute('data-locked', '1');
             submitBtn.disabled = true;
             submitBtn.querySelector('span').textContent = 'Saving…';

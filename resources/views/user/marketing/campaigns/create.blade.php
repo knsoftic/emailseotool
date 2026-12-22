@@ -18,6 +18,13 @@
         <a href="{{ route('marketing.campaigns.index') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> Campaigns</a>
     </div>
 
+    @if ($copyOf)
+        <div class="alert alert-info d-flex gap-2">
+            <i class="bi bi-copy"></i>
+            <div>A copy of <strong>{{ $copyOf->name }}</strong>: the same filters, template, mailboxes and speed. Change what you like, then start it. Contacts are picked again with these filters.</div>
+        </div>
+    @endif
+
     @if ($contactsTotal === 0)
         <div class="alert alert-info">
             You have no contacts yet. <a href="{{ route('marketing.contacts.import') }}">Import your contacts</a> first, then come back here.
@@ -34,6 +41,18 @@
                 <div class="card mb-4">
                     <div class="card-header fw-semibold"><span class="step-number">1</span> Who gets it</div>
                     <div class="card-body">
+                        @if ($savedAudiences->isNotEmpty())
+                            <div class="saved-audiences mb-3" role="group" aria-label="Saved filters">
+                                <span class="small text-body-secondary me-1"><i class="bi bi-bookmark me-1"></i>Saved filters:</span>
+                                @foreach ($savedAudiences as $saved)
+                                    <span @class(['saved-audience', 'active' => $chosenAudience?->id === $saved->id])>
+                                        <a href="{{ route('marketing.campaigns.create', array_filter(['audience' => $saved->id, 'template' => $chosenTemplate])) }}" title="Use these filters">{{ $saved->name }}</a>
+                                        <button type="submit" form="audience-delete-{{ $saved->id }}" class="saved-audience-delete" aria-label="Delete saved filters {{ $saved->name }}"><i class="bi bi-x"></i></button>
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
+
                         @error('filters')
                             <div class="alert alert-danger py-2">{{ $message }}</div>
                         @enderror
@@ -164,6 +183,18 @@
                             </div>
                         </div>
                     </div>
+                    <div class="card-footer">
+                        <label class="form-label small mb-1" for="audience-name">Save these filters to use them again</label>
+                        <div class="input-group input-group-sm" style="max-width: 420px">
+                            <input id="audience-name" type="text" name="audience_name" maxlength="80" value="{{ old('audience_name', $chosenAudience?->name) }}"
+                                   @class(['form-control', 'is-invalid' => $errors->has('audience_name')]) placeholder="e.g. Tech sites DA 30+">
+                            <button type="submit" class="btn btn-outline-secondary" formaction="{{ route('marketing.audiences.store') }}" formnovalidate>
+                                <i class="bi bi-bookmark-plus me-1"></i> Save filters
+                            </button>
+                        </div>
+                        @error('audience_name')<div class="small text-danger mt-1">{{ $message }}</div>@enderror
+                        <div class="form-text">The same name again updates them.</div>
+                    </div>
                 </div>
 
                 {{-- 2. What and from --}}
@@ -173,7 +204,7 @@
                         <div class="row g-3">
                             <div class="col-12">
                                 <label class="form-label" for="c-name">Campaign name</label>
-                                <input id="c-name" type="text" name="name" maxlength="120" value="{{ old('name', 'Outreach '.auth()->user()->localTime(now())->format('d M')) }}"
+                                <input id="c-name" type="text" name="name" maxlength="120" value="{{ old('name', $defaults['name'] ?? 'Outreach '.auth()->user()->localTime(now())->format('d M')) }}"
                                        @class(['form-control', 'is-invalid' => $errors->has('name')]) required>
                                 @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                 <div class="form-text">Only you see it.</div>
@@ -209,7 +240,7 @@
                                     <div class="alert alert-warning py-2 mb-0">None of your mailboxes can send email (disabled or SMTP off). Please ask the administrator.</div>
                                 @else
                                     @php
-                                        $chosen = array_map('intval', (array) old('email_account_ids', $accounts->modelKeys()));
+                                        $chosen = array_map('intval', (array) old('email_account_ids', $defaults['accounts'] ?? $accounts->modelKeys()));
                                     @endphp
                                     <div role="group" aria-labelledby="c-account-label" @class(['border rounded px-3 py-2', 'border-danger' => $errors->has('email_account_ids')])>
                                         @foreach ($accounts as $account)
@@ -241,11 +272,11 @@
                             <div class="col-md-6">
                                 <div class="form-label mb-1">Contacts with several emails</div>
                                 <div class="form-check">
-                                    <input class="form-check-input" type="radio" name="send_to" id="send-first" value="first" @checked(old('send_to', 'first') === 'first') data-filter>
+                                    <input class="form-check-input" type="radio" name="send_to" id="send-first" value="first" @checked(old('send_to', $defaults['send_to'] ?? 'first') === 'first') data-filter>
                                     <label class="form-check-label" for="send-first">Only the first email</label>
                                 </div>
                                 <div class="form-check">
-                                    <input class="form-check-input" type="radio" name="send_to" id="send-all" value="all" @checked(old('send_to') === 'all') data-filter>
+                                    <input class="form-check-input" type="radio" name="send_to" id="send-all" value="all" @checked(old('send_to', $defaults['send_to'] ?? 'first') === 'all') data-filter>
                                     <label class="form-check-label" for="send-all">Every email of the contact</label>
                                 </div>
                             </div>
@@ -253,7 +284,7 @@
                                 <label class="form-label" for="c-speed">Speed</label>
                                 <select id="c-speed" name="per_hour" @class(['form-select', 'is-invalid' => $errors->has('per_hour')])>
                                     @foreach (\App\Models\Campaign::SPEEDS as $speed)
-                                        <option value="{{ $speed }}" @selected((int) old('per_hour', 20) === $speed)>{{ $speed }} emails an hour</option>
+                                        <option value="{{ $speed }}" @selected((int) old('per_hour', $defaults['per_hour'] ?? 20) === $speed)>{{ $speed }} emails an hour</option>
                                     @endforeach
                                 </select>
                                 <div class="form-text">A new domain stays out of spam better at 10–30 an hour.</div>
@@ -333,6 +364,15 @@
             </div>
         </div>
     </form>
+
+    {{-- Outside the campaign form: deleting saved filters. --}}
+    @foreach ($savedAudiences as $saved)
+        <form method="POST" action="{{ route('marketing.audiences.destroy', $saved) }}" id="audience-delete-{{ $saved->id }}" class="d-none"
+              data-confirm="Delete the saved filters &quot;{{ $saved->name }}&quot;? Campaigns made with them stay as they are.">
+            @csrf
+            @method('DELETE')
+        </form>
+    @endforeach
 @endsection
 
 @push('scripts')

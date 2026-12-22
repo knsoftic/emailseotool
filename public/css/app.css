@@ -1535,3 +1535,49 @@ code {
 .review-table .review-edited {
     background: var(--bs-warning-bg-subtle);
 }
+
+/* Campaign form: saved filters as chips (name opens them, × deletes) */
+.saved-audiences {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+}
+
+.saved-audience {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    background: var(--bs-body-bg);
+    font-size: .8125rem;
+    line-height: 1.2;
+}
+
+.saved-audience a {
+    padding: .3rem .25rem .3rem .7rem;
+    color: var(--bs-body-color);
+    text-decoration: none;
+}
+
+.saved-audience a:hover {
+    color: var(--bs-primary);
+}
+
+.saved-audience.active {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 1px var(--bs-primary);
+}
+
+.saved-audience-delete {
+    border: 0;
+    background: none;
+    color: var(--bs-secondary-color);
+    padding: .3rem .55rem .3rem .2rem;
+    line-height: 1;
+}
+
+.saved-audience-delete:hover,
+.saved-audience-delete:focus-visible {
+    color: var(--bs-danger);
+}

@@ -14,6 +14,7 @@ use App\Http\Controllers\User\Marketing\CampaignController;
 use App\Http\Controllers\User\Marketing\ContactController;
 use App\Http\Controllers\User\Marketing\ContactImportController;
 use App\Http\Controllers\User\Marketing\EmailTemplateController;
+use App\Http\Controllers\User\Marketing\SavedAudienceController;
 use App\Http\Controllers\User\PasswordController;
 use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\ScreenTimeController;
@@ -130,6 +131,8 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
         Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->whereNumber('campaign')->name('campaigns.pause');
         Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->whereNumber('campaign')->name('campaigns.resume');
         Route::post('/campaigns/{campaign}/cancel', [CampaignController::class, 'cancel'])->whereNumber('campaign')->name('campaigns.cancel');
+        Route::post('/audiences', [SavedAudienceController::class, 'store'])->name('audiences.store');
+        Route::delete('/audiences/{audience}', [SavedAudienceController::class, 'destroy'])->whereNumber('audience')->name('audiences.destroy');
 
         Route::get('/templates', [EmailTemplateController::class, 'index'])->name('templates.index');
         Route::get('/templates/create', [EmailTemplateController::class, 'create'])->name('templates.create');

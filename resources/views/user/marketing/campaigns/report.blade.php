@@ -46,6 +46,9 @@
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('marketing.campaigns.create', ['copy' => $campaign->id]) }}" class="btn btn-outline-secondary" title="A new campaign with the same filters, template, mailboxes and speed">
+                <i class="bi bi-copy me-1"></i> Copy
+            </a>
             <a href="{{ route('marketing.campaigns.report', ['campaign' => $campaign->id] + request()->only(['tab', 'search', 'page'])) }}" class="btn btn-outline-secondary" title="Load the latest results">
                 <i class="bi bi-arrow-clockwise"></i><span class="visually-hidden">Refresh</span>
             </a>

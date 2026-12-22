@@ -153,6 +153,14 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * @return HasMany<SavedAudience, $this>
+     */
+    public function savedAudiences(): HasMany
+    {
+        return $this->hasMany(SavedAudience::class);
+    }
+
+    /**
      * Email marketing: the user's reusable emails.
      *
      * @return HasMany<EmailTemplate, $this>

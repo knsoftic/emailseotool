@@ -67,11 +67,38 @@ class CampaignController extends Controller
         $template = $request->filled('template')
             ? $user->emailTemplates()->whereKey($request->integer('template'))->first()
             : null;
+        $accounts = $this->accounts($user);
+        $defaults = [];
+
+        // "Copy": the same filters, template, mailboxes and speed as an earlier campaign.
+        $copy = $request->filled('copy') ? $user->campaigns()->with('senders')->whereKey($request->integer('copy'))->first() : null;
+        if ($copy !== null) {
+            $filters = $this->audience->filters((array) $copy->filters);
+            $template = $copy->template()->first() ?? $template;
+            $senders = $copy->senders->isNotEmpty() ? $copy->senders->modelKeys() : array_filter([$copy->email_account_id]);
+            $defaults = [
+                'name' => Str::limit($copy->name.' (copy)', 120, ''),
+                'send_to' => $copy->send_to,
+                'per_hour' => $copy->per_hour,
+                'accounts' => array_values(array_intersect($accounts->modelKeys(), $senders)) ?: $accounts->modelKeys(),
+            ];
+        }
+
+        // Saved filters picked above the filters.
+        $saved = $user->savedAudiences()->orderBy('name')->get();
+        $chosenAudience = $request->filled('audience') ? $saved->firstWhere('id', $request->integer('audience')) : null;
+        if ($chosenAudience !== null) {
+            $filters = $this->audience->filters((array) $chosenAudience->filters);
+        }
 
         return view('user.marketing.campaigns.create', [
             'filters' => $filters,
+            'defaults' => $defaults,
+            'copyOf' => $copy,
+            'savedAudiences' => $saved,
+            'chosenAudience' => $chosenAudience,
             'templates' => $user->emailTemplates()->orderBy('name')->get(['id', 'name', 'subject']),
-            'accounts' => $this->accounts($user),
+            'accounts' => $accounts,
             'niches' => $this->niches($user),
             'chosenTemplate' => $template?->id,
             'matching' => $this->audience->count($user, $filters),

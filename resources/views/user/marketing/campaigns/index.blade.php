@@ -39,6 +39,7 @@
                         <tr>
                             <td>
                                 <a href="{{ route('marketing.campaigns.report', $campaign) }}" class="fw-semibold text-decoration-none">{{ $campaign->name }}</a>
+                                <a href="{{ route('marketing.campaigns.create', ['copy' => $campaign->id]) }}" class="small text-body-secondary ms-2 text-nowrap" title="A new campaign with the same filters, template, mailboxes and speed"><i class="bi bi-copy"></i> Copy</a>
                                 <div class="small text-body-secondary text-truncate" style="max-width: 320px">
                                     @php
                                         $from = $campaign->senders->isNotEmpty() ? $campaign->senders : collect(array_filter([$campaign->emailAccount]));
