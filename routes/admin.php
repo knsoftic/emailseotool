@@ -41,17 +41,17 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
     Route::prefix('/two-factor-login')->name('two-factor.')->controller(TwoFactorSettingsController::class)->group(function () {
         Route::get('/', 'show')->name('show');
         Route::post('/', 'start')->name('start');
-        Route::post('/confirm', 'confirm')->middleware('throttle:10,1')->name('confirm');
+        Route::post('/confirm', 'confirm')->middleware('throttle:10,1,admin.two-factor.confirm:')->name('confirm');
         Route::post('/cancel', 'cancel')->name('cancel');
-        Route::post('/recovery-codes', 'recoveryCodes')->middleware('throttle:10,1')->name('recovery-codes');
-        Route::delete('/', 'disable')->middleware('throttle:10,1')->name('disable');
+        Route::post('/recovery-codes', 'recoveryCodes')->middleware('throttle:10,1,admin.two-factor.recovery-codes:')->name('recovery-codes');
+        Route::delete('/', 'disable')->middleware('throttle:10,1,admin.two-factor.disable:')->name('disable');
     });
     Route::delete('users/{user}/two-factor', [UserController::class, 'disableTwoFactor'])->name('users.two-factor.disable');
 
     // Users
     Route::patch('users/{user}/status', [UserController::class, 'toggleStatus'])->name('users.status');
     Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
-    Route::post('users/{user}/password-link', [UserController::class, 'sendPasswordLink'])->middleware('throttle:10,1')->name('users.password-link');
+    Route::post('users/{user}/password-link', [UserController::class, 'sendPasswordLink'])->middleware('throttle:10,1,admin.users.password-link:')->name('users.password-link');
     Route::post('users/{user}/confirm-email', [UserController::class, 'confirmEmail'])->name('users.confirm-email');
     Route::post('users/{user}/login-as', [ImpersonationController::class, 'store'])->name('users.login-as');
     Route::post('users/{user}/plan', [UserController::class, 'givePlan'])->name('users.plan');
