@@ -116,6 +116,18 @@ class ProfileController extends Controller
         return redirect()->route('profile.edit')->with('success', 'Your preferences have been saved.');
     }
 
+    /** Hides the dashboard's "Getting started" list, or shows it again. */
+    public function updateGuide(Request $request): RedirectResponse
+    {
+        $hidden = $request->boolean('hidden');
+        $request->user()->settings()->updateOrCreate([], ['guide_hidden' => $hidden]);
+        $request->user()->unsetRelation('settings');
+
+        return $hidden
+            ? redirect()->route('dashboard')->with('success', 'The getting-started list is hidden. Show it again any time from Profile & Settings.')
+            : redirect()->route('dashboard')->with('success', 'The getting-started list is back on your dashboard.');
+    }
+
     /** Saves the theme button's choice (called from JavaScript). */
     public function updateTheme(Request $request): JsonResponse
     {

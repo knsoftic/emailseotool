@@ -152,6 +152,7 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('/profile/settings', [ProfileController::class, 'updateSettings'])->name('profile.settings');
     Route::put('/profile/notifications', [ProfileController::class, 'updateNotifications'])->name('profile.notifications');
+    Route::patch('/profile/guide', [ProfileController::class, 'updateGuide'])->name('profile.guide');
     Route::patch('/profile/theme', [ProfileController::class, 'updateTheme'])->name('profile.theme');
 });
 

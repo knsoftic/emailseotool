@@ -106,6 +106,16 @@
                         <hr class="my-4">
                         <button type="submit" class="btn btn-primary">Save preferences</button>
                     </form>
+
+                    @if ($settings->guide_hidden)
+                        <form method="POST" action="{{ route('profile.guide') }}" class="mt-3 pt-3 border-top d-flex flex-wrap align-items-center gap-2">
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="hidden" value="0">
+                            <span class="small text-body-secondary me-auto">The getting-started list is hidden on your dashboard.</span>
+                            <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-signpost-split me-1"></i> Show it again</button>
+                        </form>
+                    @endif
                 </div>
             </div>
 

@@ -26,6 +26,7 @@ class UserSetting extends Model
         'notify_new_mail',
         'notify_campaigns',
         'notify_account',
+        'guide_hidden',
     ];
 
     protected $attributes = [
@@ -33,6 +34,7 @@ class UserSetting extends Model
         'notify_new_mail' => true,
         'notify_campaigns' => true,
         'notify_account' => true,
+        'guide_hidden' => false,
     ];
 
     /**
@@ -44,6 +46,7 @@ class UserSetting extends Model
             'notify_new_mail' => 'boolean',
             'notify_campaigns' => 'boolean',
             'notify_account' => 'boolean',
+            'guide_hidden' => 'boolean',
         ];
     }
 

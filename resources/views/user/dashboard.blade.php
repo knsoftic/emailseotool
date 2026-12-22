@@ -14,6 +14,10 @@
 
     @include('user.partials.server-note')
 
+    @if ($guideSteps !== [])
+        @include('user.partials.getting-started', ['steps' => $guideSteps, 'done' => $guideDone])
+    @endif
+
     @if ($expiresSoon)
         <div class="alert alert-warning d-flex gap-2">
             <i class="bi bi-clock-history"></i>

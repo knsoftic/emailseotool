@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\User;
+use App\Services\GettingStarted;
 use App\Services\UserUsage;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,9 +17,11 @@ use Illuminate\View\View;
  */
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, GettingStarted $guide): View
     {
         $user = $request->user();
+        $steps = $user->settings->guide_hidden ? [] : $guide->steps($user);
+        $stepsDone = count(array_filter($steps, fn (array $s) => $s['done']));
         $user->load(['emailAccounts' => fn ($query) => $query->with('domain')->orderBy('email')]);
 
         $usage = UserUsage::for($user);
@@ -26,6 +29,9 @@ class DashboardController extends Controller
 
         return view('user.dashboard', [
             'user' => $user,
+            // Shown until every step is done or the user hides it.
+            'guideSteps' => $stepsDone < count($steps) ? $steps : [],
+            'guideDone' => $stepsDone,
             'accounts' => $user->emailAccounts,
             // Inbox counts come from the mail server (mail:sync-usage); null until synced.
             'inboxSynced' => $user->emailAccounts->whereNotNull('inbox_messages')->isNotEmpty(),
