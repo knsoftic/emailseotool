@@ -84,7 +84,15 @@
                 </button>
                 <div class="topbar-title">@yield('title')</div>
 
-                <div class="ms-auto d-flex align-items-center gap-2">
+                <form method="GET" action="{{ route('search') }}" class="topbar-search ms-auto d-none d-md-flex" role="search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" name="q" value="{{ request()->routeIs('search') ? request('q') : '' }}" maxlength="100"
+                           placeholder="Search contacts, campaigns…" aria-label="Search contacts, campaigns, templates and mailboxes" data-search-box>
+                    <kbd class="d-none d-lg-inline" title="Press / to search">/</kbd>
+                </form>
+
+                <div class="ms-auto ms-md-0 d-flex align-items-center gap-2">
+                    <a href="{{ route('search') }}" class="btn-icon d-md-none" aria-label="Search"><i class="bi bi-search"></i></a>
                     @include('partials.theme-toggle')
                     @include('partials.account-menu', [
                         'account' => $user,

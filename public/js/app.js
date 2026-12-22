@@ -141,3 +141,20 @@ document.addEventListener('click', function (event) {
     document.addEventListener('focusout', hide);
     window.addEventListener('scroll', hide, { passive: true });
 })();
+
+// "/" jumps to the search box at the top (not while typing somewhere).
+document.addEventListener('keydown', function (event) {
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+    }
+    var target = event.target;
+    if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
+        return;
+    }
+    var box = document.querySelector('[data-search-box]');
+    if (box && box.offsetParent !== null) {
+        event.preventDefault();
+        box.focus();
+        box.select();
+    }
+});

@@ -18,6 +18,7 @@ use App\Http\Controllers\User\Marketing\SavedAudienceController;
 use App\Http\Controllers\User\PasswordController;
 use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\ScreenTimeController;
+use App\Http\Controllers\User\SearchController;
 use App\Http\Controllers\User\StorageController;
 use App\Http\Controllers\User\WebmailController;
 use App\Http\Controllers\User\WebmailFolderController;
@@ -61,6 +62,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
 Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
     Route::get('/', DashboardController::class)->name('dashboard');
+    Route::get('/search', SearchController::class)->middleware('throttle:60,1,search:')->name('search');
 
     Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
