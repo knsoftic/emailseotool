@@ -152,7 +152,7 @@ class CampaignController extends Controller
             'confirm_consent.accepted' => 'Please confirm that these contacts may be emailed.',
         ]);
 
-        $blocked = $accounts->reject(fn (EmailAccount $a) => $a->is_active && $a->smtp_enabled && ($a->domain === null || $a->domain->is_active));
+        $blocked = $accounts->reject(fn (EmailAccount $a) => $a->canSend());
         if ($blocked->isNotEmpty()) {
             throw ValidationException::withMessages(['email_account_ids' => $blocked->pluck('email')->join(', ', ' and ').' cannot send email right now (disabled, or SMTP access is off).']);
         }
@@ -317,7 +317,7 @@ class CampaignController extends Controller
     private function accounts(User $user): Collection
     {
         return $user->emailAccounts()->with('domain')->orderBy('email')->get()
-            ->filter(fn (EmailAccount $a) => $a->is_active && $a->smtp_enabled && ($a->domain === null || $a->domain->is_active))
+            ->filter(fn (EmailAccount $a) => $a->canSend())
             ->values();
     }
 

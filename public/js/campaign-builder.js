@@ -19,6 +19,8 @@
     const submitNote = document.getElementById('submit-note');
     const templateSelect = document.getElementById('c-template');
     const previewLink = document.getElementById('template-preview');
+    const testBtn = document.getElementById('template-test');
+    const testResult = document.getElementById('template-test-result');
     const subjectEl = document.getElementById('template-subject');
     const scheduleBox = document.getElementById('schedule-box');
     const priceSelect = document.getElementById('f-price');
@@ -157,6 +159,68 @@
         } else {
             previewLink.classList.add('d-none');
         }
+        if (testBtn) {
+            testBtn.classList.toggle('d-none', !id);
+        }
+    }
+
+    /** "Send a test to me": the chosen template, from the first ticked mailbox, to the user's login email. */
+    function sendTest() {
+        const id = templateSelect && templateSelect.value;
+        const box = form.querySelector('input[name="email_account_ids[]"]:checked');
+        testResult.className = 'small mt-1';
+        if (!id) {
+            return;
+        }
+        if (!box) {
+            testResult.classList.add('text-danger');
+            testResult.textContent = 'Tick a mailbox under "Send from" first.';
+            return;
+        }
+
+        const body = new URLSearchParams();
+        body.set('email_account_id', box.value);
+        if (firstContact) {
+            body.set('contact', firstContact);
+        }
+        testBtn.disabled = true;
+        testResult.classList.add('text-body-secondary');
+        testResult.textContent = 'Sending…';
+
+        fetch(form.dataset.previewBase + '/' + encodeURIComponent(id) + '/test', {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': form.querySelector('input[name="_token"]').value,
+            },
+            credentials: 'same-origin',
+            body: body,
+        })
+            .then((response) => response.json().catch(() => ({})).then((data) => {
+                if (response.status === 429) {
+                    throw new Error('Too many test emails in a minute. Wait a moment and try again.');
+                }
+                if (!response.ok) {
+                    throw new Error(data.message || ('The test email was not sent (error ' + response.status + ').'));
+                }
+                return data;
+            }))
+            .then((data) => {
+                testResult.className = 'small mt-1 text-success';
+                testResult.textContent = data.message;
+            })
+            .catch((error) => {
+                testResult.className = 'small mt-1 text-danger';
+                testResult.textContent = error.message;
+            })
+            .finally(() => {
+                testBtn.disabled = false;
+            });
+    }
+
+    if (testBtn) {
+        testBtn.addEventListener('click', sendTest);
     }
 
     function updateSchedule() {

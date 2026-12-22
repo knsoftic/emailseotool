@@ -3,13 +3,21 @@
     'use strict';
 
     // ---------- Preview: another contact reloads the frame ----------
+    // The test email is filled in for the same contact as the preview.
     var contactSelect = document.querySelector('[data-preview-contact]');
     var previewFrame = document.querySelector('[data-preview-frame]');
+    var testContact = document.querySelector('[data-test-contact]');
     if (contactSelect && previewFrame) {
         contactSelect.addEventListener('change', function () {
             var url = contactSelect.getAttribute('data-preview-url');
             previewFrame.src = contactSelect.value ? url + '?contact=' + encodeURIComponent(contactSelect.value) : url;
+            if (testContact) {
+                testContact.value = contactSelect.value;
+            }
         });
+        if (testContact) {
+            testContact.value = contactSelect.value;
+        }
     }
 
     var form = document.querySelector('[data-template-form]');

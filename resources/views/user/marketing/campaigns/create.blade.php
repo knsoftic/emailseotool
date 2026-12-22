@@ -191,7 +191,16 @@
                                     </select>
                                     @error('email_template_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                     <div class="form-text" id="template-subject"></div>
-                                    <a href="#" class="small d-none" id="template-preview" target="_blank" rel="noopener"><i class="bi bi-eye me-1"></i>Preview with the first contact</a>
+                                    <div class="d-flex flex-wrap gap-3">
+                                        <a href="#" class="small d-none" id="template-preview" target="_blank" rel="noopener"><i class="bi bi-eye me-1"></i>Preview with the first contact</a>
+                                        @if ($accounts->isNotEmpty())
+                                            <button type="button" class="btn btn-link btn-sm p-0 small d-none" id="template-test"
+                                                    title="Sends this template, filled in for the first contact, to {{ auth()->user()->email }}">
+                                                <i class="bi bi-send-check me-1"></i>Send a test to me
+                                            </button>
+                                        @endif
+                                    </div>
+                                    <div class="small mt-1" id="template-test-result" aria-live="polite"></div>
                                 @endif
                             </div>
                             <div class="col-md-6">

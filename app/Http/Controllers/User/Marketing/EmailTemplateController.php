@@ -4,11 +4,16 @@ namespace App\Http\Controllers\User\Marketing;
 
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
+use App\Models\EmailAccount;
 use App\Models\EmailTemplate;
+use App\Models\User;
 use App\Services\Marketing\TemplatePreview;
 use App\Services\Marketing\TemplateRenderer;
+use App\Services\Marketing\TestEmail;
 use App\Services\Webmail\HtmlCleaner;
+use App\Services\Webmail\WebmailException;
 use App\Support\Activity;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -60,6 +65,8 @@ class EmailTemplateController extends Controller
 
         return view('user.marketing.templates.edit', [
             'template' => $template,
+            'accounts' => $request->user()->emailAccounts()->with('domain')->orderBy('email')->get()
+                ->filter(fn (EmailAccount $a) => $a->canSend())->values(),
             'placeholders' => TemplateRenderer::PLACEHOLDERS,
             'contacts' => $request->user()->contacts()
                 ->orderBy('domain')
@@ -104,6 +111,46 @@ class EmailTemplateController extends Controller
         }
 
         return $preview->response($template, $contact, $request->user());
+    }
+
+    /**
+     * Sends the saved template to the user's own login email (from one of
+     * their mailboxes), filled in for a contact or with sample values.
+     */
+    public function sendTest(Request $request, EmailTemplate $template, TestEmail $test): JsonResponse|RedirectResponse
+    {
+        $this->own($request, $template);
+        /** @var User $user */
+        $user = $request->user();
+
+        $data = $request->validate([
+            'email_account_id' => ['required', 'integer'],
+            'contact' => ['nullable', 'integer'],
+        ], ['email_account_id.required' => 'Choose the mailbox to send the test from.']);
+
+        $account = $user->emailAccounts()->with('domain')->whereKey($data['email_account_id'])->first();
+        $contact = isset($data['contact']) ? $user->contacts()->whereKey($data['contact'])->first() : null;
+        if ($account === null || (isset($data['contact']) && $contact === null)) {
+            throw ValidationException::withMessages(['email_account_id' => 'Choose one of your own mailboxes and contacts.']);
+        }
+
+        try {
+            $warning = $test->send($user, $template, $account, $contact);
+        } catch (WebmailException $e) {
+            $error = 'The test email was not sent: '.$e->getMessage();
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $error], 422)
+                : back()->with('error', $error);
+        }
+
+        Activity::record($user, 'template.test', "Sent a test of template \"{$template->name}\" to {$user->email}");
+        $message = "Test email sent from {$account->email} to {$user->email}. Check that inbox (and its spam folder) in a minute."
+            .($warning !== null ? ' '.$warning : '');
+
+        return $request->expectsJson()
+            ? response()->json(['message' => $message])
+            : back()->with('success', $message);
     }
 
     /** Another user's template does not exist for this user. */

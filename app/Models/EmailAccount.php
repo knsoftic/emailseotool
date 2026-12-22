@@ -93,6 +93,12 @@ class EmailAccount extends Model
         return MailboxPassword::verify($plain, (string) $this->password_hash);
     }
 
+    /** Whether email can be sent from this mailbox now (enabled, SMTP on, domain enabled). */
+    public function canSend(): bool
+    {
+        return $this->is_active && $this->smtp_enabled && ($this->domain === null || $this->domain->is_active);
+    }
+
     public function usedPercent(): int
     {
         if ($this->quota_mb <= 0) {

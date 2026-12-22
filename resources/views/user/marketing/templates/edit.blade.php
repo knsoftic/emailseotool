@@ -57,6 +57,35 @@
                     </div>
                 </div>
             </div>
+
+            <div class="card mt-3" id="test-email">
+                <div class="card-header"><i class="bi bi-send-check me-1"></i> Send a test email to yourself</div>
+                <div class="card-body">
+                    @if ($accounts->isEmpty())
+                        <div class="small text-body-secondary">None of your mailboxes can send email right now (disabled or SMTP off). Please ask the administrator.</div>
+                    @else
+                        <form method="POST" action="{{ route('marketing.templates.test', $template) }}" class="row g-2 align-items-end">
+                            @csrf
+                            <input type="hidden" name="contact" value="" data-test-contact>
+                            <div class="col-sm">
+                                <label class="form-label small mb-1" for="test-from">From</label>
+                                <select id="test-from" name="email_account_id" class="form-select form-select-sm">
+                                    @foreach ($accounts as $account)
+                                        <option value="{{ $account->id }}">{{ $account->email }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-sm-auto">
+                                <button type="submit" class="btn btn-sm btn-outline-primary w-100"><i class="bi bi-send me-1"></i> Send test</button>
+                            </div>
+                        </form>
+                        <div class="form-text mt-2">
+                            Goes to your login email, <strong class="text-break">{{ auth()->user()->email }}</strong>, filled in like the preview above (the saved version).
+                            It counts as one email of your daily limit.
+                        </div>
+                    @endif
+                </div>
+            </div>
         </div>
     </div>
 @endsection

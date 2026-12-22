@@ -102,7 +102,7 @@ class CampaignSender
         }
 
         // Mailboxes that can send now; the others are left out until they can again.
-        $usable = $accounts->filter(fn (EmailAccount $a) => $a->is_active && $a->smtp_enabled && ($a->domain === null || $a->domain->is_active))->values();
+        $usable = $accounts->filter(fn (EmailAccount $a) => $a->canSend())->values();
         $only = $accounts->count() === 1 ? $accounts->first() : null;
 
         $stop = match (true) {
