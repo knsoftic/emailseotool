@@ -132,6 +132,27 @@
                     <a href="{{ route('password.edit') }}"><i class="bi bi-shield-lock"></i> Change your login password</a>
                 </div>
             </div>
+
+            <div class="card mt-3" data-mail-alerts>
+                <div class="card-header"><i class="bi bi-bell me-1"></i> New email alerts</div>
+                <div class="card-body small">
+                    <p class="mb-2">When a new email comes in and you are away (this tab is in the background, another window is in front, or no mouse or keyboard for a minute), this browser can ring a bell and show a desktop notification. The panel must be open in a tab.</p>
+                    <p class="text-body-secondary mb-2" data-alert-status></p>
+                    <button type="button" class="btn btn-sm btn-primary mb-2" data-alert-allow hidden>Allow desktop notifications</button>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="alert-sound" data-alert-sound>
+                        <label class="form-check-label" for="alert-sound">Ring a bell</label>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" role="switch" id="alert-desktop" data-alert-desktop>
+                        <label class="form-check-label" for="alert-desktop">Show a desktop notification</label>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-alert-test><i class="bi bi-bell me-1"></i>Test</button>
+                    <span class="ms-2 text-body-secondary" aria-live="polite"></span>
+                    <div class="form-text mt-2">Saved in this browser only.</div>
+                </div>
+            </div>
+
         </div>
     </div>
 @endsection

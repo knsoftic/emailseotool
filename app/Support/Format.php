@@ -44,6 +44,20 @@ class Format
         };
     }
 
+    /** 0 → "0m", 45 → "45s", 754 → "12m", 3900 → "1h 05m" */
+    public static function duration(int $seconds): string
+    {
+        $seconds = max(0, $seconds);
+        if ($seconds < 60) {
+            return $seconds === 0 ? '0m' : $seconds.'s';
+        }
+
+        $hours = intdiv($seconds, 3600);
+        $minutes = intdiv($seconds % 3600, 60);
+
+        return $hours > 0 ? $hours.'h '.str_pad((string) $minutes, 2, '0', STR_PAD_LEFT).'m' : $minutes.'m';
+    }
+
     /** The timezone the panels show dates in: APP_DISPLAY_TIMEZONE, Asia/Karachi by default. */
     public static function displayTimezone(): string
     {

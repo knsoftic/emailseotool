@@ -100,6 +100,12 @@
                 @yield('content')
             </main>
 
+            {{-- Screen time: public/js/screen-time.js reports time on screen and with mouse/keyboard. --}}
+            @if ($screenTimeView ?? null)
+                <div id="screen-time" hidden data-url="{{ route('screen-time.ping', $screenTimeView) }}"
+                     data-idle="{{ (int) config('screentime.idle_after_seconds') }}" data-every="{{ (int) config('screentime.report_every_seconds') }}"></div>
+            @endif
+
             {{-- New-mail notifications (public/js/webmail.js asks every minute). --}}
             <div class="toast-container position-fixed bottom-0 end-0 p-3" id="mail-toasts"
                  data-unread-url="{{ route('mail.unread') }}" data-interval="{{ (int) config('webmail.notify_interval') }}"></div>
@@ -108,5 +114,7 @@
 @endsection
 
 @push('scripts')
+    <script src="{{ \App\Support\Asset::url('js/screen-time.js') }}"></script>
+    <script src="{{ \App\Support\Asset::url('js/mail-alerts.js') }}"></script>
     <script src="{{ \App\Support\Asset::url('js/webmail.js') }}"></script>
 @endpush

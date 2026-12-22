@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use App\Services\ScreenTime;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 
@@ -19,6 +21,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+
+        // Screen time: every page of the user panel gets a record that its
+        // script reports to (App\Services\ScreenTime).
+        View::composer('layouts.user', fn ($view) => $view->with('screenTimeView', ScreenTime::start(request())));
 
         // Background commands (scheduler: campaign sending, mail log import, ...): on
         // the live server PCRE's JIT sometimes cannot get memory there ("Allocation of

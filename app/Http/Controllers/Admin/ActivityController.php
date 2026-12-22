@@ -42,6 +42,9 @@ class ActivityController extends Controller
                 'activityLogs as recent_activity_count' => fn ($q) => $own($q)->where('created_at', '>=', $since),
             ])
             ->withMax(['activityLogs as last_activity_at' => $own], 'created_at')
+            ->withSum(['pageViews as screen_seconds' => fn ($q) => $q->where('started_at', '>=', $since)], 'visible_seconds')
+            ->withSum(['pageViews as active_seconds' => fn ($q) => $q->where('started_at', '>=', $since)], 'active_seconds')
+            ->withMax('pageViews as last_seen_at', 'last_seen_at')
             ->orderByDesc('last_activity_at')
             ->orderBy('name')
             ->paginate(25, ['*'], 'students')

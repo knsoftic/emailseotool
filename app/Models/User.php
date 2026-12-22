@@ -172,6 +172,16 @@ class User extends Authenticatable
         return $this->hasOne(UserSetting::class)->withDefault(['theme' => 'system']);
     }
 
+    /**
+     * Pages opened in the user panel, with screen time.
+     *
+     * @return HasMany<PageView, $this>
+     */
+    public function pageViews(): HasMany
+    {
+        return $this->hasMany(PageView::class);
+    }
+
     /** A date shown in the user's own timezone. */
     public function localTime(?CarbonInterface $date): ?CarbonInterface
     {

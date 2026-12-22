@@ -170,10 +170,9 @@
         new window.bootstrap.Toast(el, { delay: 8000 }).show();
     };
 
+    // Also while the tab is hidden (browsers then check about once a minute):
+    // that is when a bell is needed (mail-alerts.js).
     var check = function () {
-        if (document.hidden) {
-            return;
-        }
         fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
@@ -191,6 +190,7 @@
                     // A higher UIDNEXT than last time means new mail arrived.
                     if (seen[key] !== undefined && account.uidnext > seen[key] && account.unseen > 0) {
                         toast(account);
+                        if (window.HunarioAlerts) { window.HunarioAlerts.newMail(account); }
                     }
                     if (seen[key] !== account.uidnext) {
                         seen[key] = account.uidnext;

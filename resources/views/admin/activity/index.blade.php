@@ -6,7 +6,7 @@
     <div class="page-header">
         <div>
             <h1>Student Activity</h1>
-            <p>Who is working on their outreach and who is not: contacts, templates, emails and every recorded action.</p>
+            <p>Who is working on their outreach and who is not: time in the panel, contacts, templates, emails and every recorded action.</p>
         </div>
     </div>
 
@@ -57,6 +57,7 @@
                         <th class="text-end">Templates</th>
                         <th class="text-end" title="Emails sent in the last {{ $activeDays }} days">Sent ({{ $activeDays }}d)</th>
                         <th class="text-end" title="Actions in the last {{ $activeDays }} days">Actions ({{ $activeDays }}d)</th>
+                        <th class="text-end" title="Time the panel was on the student's screen in the last {{ $activeDays }} days, and how much of it with mouse or keyboard">Screen / active ({{ $activeDays }}d)</th>
                         <th>Last activity</th>
                         <th class="text-end">Open</th>
                     </tr>
@@ -79,6 +80,12 @@
                             <td class="text-end">{{ number_format($student->email_templates_count) }}</td>
                             <td class="text-end">{{ number_format($sentRecently[$student->id] ?? 0) }}</td>
                             <td class="text-end">{{ number_format($student->recent_activity_count) }}</td>
+                            <td class="text-end text-nowrap">
+                                <a href="{{ route('admin.activity.screen-time', $student) }}" class="text-body text-decoration-none" title="Open {{ $student->name }}'s screen time">
+                                    <span class="fw-semibold">{{ \App\Support\Format::duration((int) $student->screen_seconds) }}</span>
+                                    <span class="text-body-secondary">/ {{ \App\Support\Format::duration((int) $student->active_seconds) }}</span>
+                                </a>
+                            </td>
                             <td class="text-nowrap">
                                 @if ($last === null)
                                     <span class="badge text-bg-warning">No activity yet</span>
@@ -95,13 +102,16 @@
                                 <a href="{{ route('admin.users.templates', $student) }}" class="btn btn-sm btn-outline-secondary" title="Templates">
                                     <i class="bi bi-file-earmark-richtext"></i><span class="visually-hidden">{{ $student->name }}'s templates</span>
                                 </a>
+                                <a href="{{ route('admin.activity.screen-time', $student) }}" class="btn btn-sm btn-outline-secondary" title="Screen time">
+                                    <i class="bi bi-display"></i><span class="visually-hidden">{{ $student->name }}'s screen time</span>
+                                </a>
                                 <a href="{{ route('admin.activity.index', ['user' => $student->id]) }}#activity" class="btn btn-sm btn-outline-secondary" title="Activity">
                                     <i class="bi bi-clock-history"></i><span class="visually-hidden">{{ $student->name }}'s activity</span>
                                 </a>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8"><div class="empty-state"><i class="bi bi-people"></i>No students found.</div></td></tr>
+                        <tr><td colspan="9"><div class="empty-state"><i class="bi bi-people"></i>No students found.</div></td></tr>
                     @endforelse
                 </tbody>
             </table>

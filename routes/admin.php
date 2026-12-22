@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\MailServerController;
 use App\Http\Controllers\Admin\NicheController;
 use App\Http\Controllers\Admin\PasswordController;
 use App\Http\Controllers\Admin\PlanController;
+use App\Http\Controllers\Admin\ScreenTimeController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserMarketingController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
@@ -58,6 +59,7 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
 
     // Student activity and each student's outreach data (read-only)
     Route::get('activity', ActivityController::class)->name('activity.index');
+    Route::get('activity/{user}/screen-time', ScreenTimeController::class)->name('activity.screen-time');
     Route::resource('niches', NicheController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::get('users/{user}/contacts', [UserMarketingController::class, 'contacts'])->name('users.contacts');
     Route::get('users/{user}/templates', [UserMarketingController::class, 'templates'])->name('users.templates');

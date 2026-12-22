@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\PageView;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -20,3 +21,6 @@ Schedule::command('mail:sync-usage')->everyFiveMinutes()->withoutOverlapping(15)
 // Email campaigns: the next emails every minute, then delivery and reply checks.
 Schedule::command('campaigns:send')->everyMinute()->withoutOverlapping(10);
 Schedule::command('campaigns:track')->everyFiveMinutes()->withoutOverlapping(15);
+
+// Screen time older than screentime.keep_days (180 by default) is deleted.
+Schedule::command('model:prune', ['--model' => [PageView::class]])->dailyAt('03:30')->withoutOverlapping();

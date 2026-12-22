@@ -14,6 +14,7 @@ use App\Http\Controllers\User\Marketing\ContactImportController;
 use App\Http\Controllers\User\Marketing\EmailTemplateController;
 use App\Http\Controllers\User\PasswordController;
 use App\Http\Controllers\User\ProfileController;
+use App\Http\Controllers\User\ScreenTimeController;
 use App\Http\Controllers\User\StorageController;
 use App\Http\Controllers\User\WebmailController;
 use App\Http\Controllers\User\WebmailFolderController;
@@ -61,6 +62,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('emailAccount')->middleware('throttle:10,1')->name('email-accounts.password');
 
     Route::get('/storage', StorageController::class)->name('storage');
+
+    // Screen time reports from public/js/screen-time.js (own pages only)
+    Route::post('/screen-time/{pageView}', ScreenTimeController::class)
+        ->whereNumber('pageView')->middleware('throttle:60,1')->name('screen-time.ping');
 
     // Webmail (own mailboxes only; others return 404)
     Route::get('/mail', [WebmailController::class, 'start'])->name('mail.start');
