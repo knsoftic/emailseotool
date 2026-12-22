@@ -152,6 +152,33 @@
                 <button type="submit" name="action" value="hot" class="btn btn-sm btn-outline-secondary"><i class="bi bi-fire me-1"></i>Hot</button>
                 <button type="submit" name="action" value="warm" class="btn btn-sm btn-outline-secondary"><i class="bi bi-thermometer-half me-1"></i>Warm</button>
                 <button type="submit" name="action" value="cold" class="btn btn-sm btn-outline-secondary"><i class="bi bi-snow me-1"></i>Cold</button>
+                <div class="input-group input-group-sm w-auto">
+                    <select name="niche" class="form-select" aria-label="Niche for the selected contacts">
+                        <option value="">No niche</option>
+                        @foreach ($nicheList as $niche)
+                            <option value="{{ $niche }}">{{ $niche }}</option>
+                        @endforeach
+                    </select>
+                    <button type="submit" name="action" value="niche" class="btn btn-outline-secondary">Set niche</button>
+                </div>
+                <div class="input-group input-group-sm w-auto">
+                    <select name="post_type" class="form-select" aria-label="Type for the selected contacts">
+                        <option value="">No type</option>
+                        @foreach (\App\Models\Contact::POST_TYPES as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <button type="submit" name="action" value="post_type" class="btn btn-outline-secondary">Set type</button>
+                </div>
+                <div class="input-group input-group-sm w-auto">
+                    <select name="link_type" class="form-select" aria-label="Link for the selected contacts">
+                        <option value="">No link type</option>
+                        @foreach (\App\Models\Contact::LINK_TYPES as $type)
+                            <option value="{{ $type }}">{{ ucfirst($type) }}</option>
+                        @endforeach
+                    </select>
+                    <button type="submit" name="action" value="link_type" class="btn btn-outline-secondary">Set link</button>
+                </div>
                 <button type="submit" name="action" value="delete" class="btn btn-sm btn-outline-danger"
                         data-confirm-click="Delete the selected contacts? This cannot be undone.">
                     <i class="bi bi-trash me-1"></i>Delete

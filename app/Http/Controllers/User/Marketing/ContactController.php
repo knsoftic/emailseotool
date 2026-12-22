@@ -58,6 +58,7 @@ class ContactController extends Controller
             'counts' => $counts,
             'total' => $user->contacts()->count(),
             'niches' => $this->distinct($user, 'niche'),
+            'nicheList' => Niche::names(),
             'filtering' => collect($filters)->except(['sort', 'status'])->filter(fn ($v) => $v !== null && $v !== '')->isNotEmpty(),
         ]);
     }
@@ -126,9 +127,14 @@ class ContactController extends Controller
         $data = $request->validate([
             'ids' => ['required', 'array', 'max:500'],
             'ids.*' => ['integer'],
-            'action' => ['required', Rule::in([...Contact::STATUSES, 'delete'])],
+            'action' => ['required', Rule::in([...Contact::STATUSES, 'delete', 'niche', 'post_type', 'link_type'])],
+            // "Set niche / type / link": one of the admin's niches or the known values; empty clears it.
+            'niche' => ['nullable', 'string', Rule::in(Niche::names())],
+            'post_type' => ['nullable', Rule::in(array_keys(Contact::POST_TYPES))],
+            'link_type' => ['nullable', Rule::in(Contact::LINK_TYPES)],
         ], [
             'ids.required' => 'Select at least one contact.',
+            'niche.in' => 'Choose one of the niches in the list.',
         ]);
 
         /** @var User $user */
@@ -141,6 +147,18 @@ class ContactController extends Controller
         if ($data['action'] === 'delete') {
             $query->delete();
             $message = "{$label} deleted.";
+        } elseif (in_array($data['action'], ['niche', 'post_type', 'link_type'], true)) {
+            $field = $data['action'];
+            $value = ($data[$field] ?? '') === '' ? null : $data[$field];
+            $query->update([$field => $value, 'updated_at' => now()]);
+            $shown = match (true) {
+                $value === null => null,
+                $field === 'post_type' => Contact::POST_TYPES[$value],
+                $field === 'link_type' => ucfirst($value),
+                default => $value,
+            };
+            $what = ['niche' => 'niche', 'post_type' => 'type', 'link_type' => 'link'][$field];
+            $message = $shown === null ? "{$label}: {$what} cleared." : "{$label}: {$what} set to {$shown}.";
         } else {
             $query->update(['status' => $data['action'], 'updated_at' => now()]);
             $message = "{$label} marked ".ucfirst($data['action']).'.';

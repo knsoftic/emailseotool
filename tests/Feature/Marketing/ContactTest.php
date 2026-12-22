@@ -188,6 +188,36 @@ class ContactTest extends TestCase
         $this->post(route('marketing.contacts.bulk'), ['action' => 'hot'])->assertSessionHasErrors('ids');
     }
 
+    public function test_bulk_niche_type_and_link(): void
+    {
+        Niche::create(['name' => 'Tech']);
+        $contacts = Contact::factory()->for($this->user)->count(3)->create(['niche' => null, 'post_type' => null, 'link_type' => 'nofollow']);
+        $other = Contact::factory()->create(['niche' => null]);
+        $ids = [$contacts[0]->id, $contacts[1]->id, $other->id];
+
+        $this->actingAs($this->user)->get(route('marketing.contacts.index'))
+            ->assertSee('Set niche')->assertSee('<option value="Tech">Tech</option>', false);
+
+        $this->post(route('marketing.contacts.bulk'), ['ids' => $ids, 'action' => 'niche', 'niche' => 'Tech'])
+            ->assertSessionHas('success', '2 contacts: niche set to Tech.');
+        $this->post(route('marketing.contacts.bulk'), ['ids' => $ids, 'action' => 'post_type', 'post_type' => 'guest_post'])
+            ->assertSessionHas('success', '2 contacts: type set to Guest post.');
+        $this->post(route('marketing.contacts.bulk'), ['ids' => $ids, 'action' => 'link_type', 'link_type' => 'dofollow'])
+            ->assertSessionHas('success', '2 contacts: link set to Dofollow.');
+
+        $fresh = $contacts->map->fresh();
+        $this->assertSame(['Tech', 'Tech', null], $fresh->pluck('niche')->all());
+        $this->assertSame(['guest_post', 'guest_post', null], $fresh->pluck('post_type')->all());
+        $this->assertSame(['dofollow', 'dofollow', 'nofollow'], $fresh->pluck('link_type')->all());
+        $this->assertNull($other->fresh()->niche); // never another user's contact
+
+        // Only the admin's niches; empty clears it.
+        $this->post(route('marketing.contacts.bulk'), ['ids' => $ids, 'action' => 'niche', 'niche' => 'Made up'])->assertSessionHasErrors('niche');
+        $this->post(route('marketing.contacts.bulk'), ['ids' => [$contacts[0]->id], 'action' => 'niche', 'niche' => ''])
+            ->assertSessionHas('success', '1 contact: niche cleared.');
+        $this->assertNull($contacts[0]->fresh()->niche);
+    }
+
     public function test_csv_import_matches_columns_by_name_and_reports_problems(): void
     {
         Contact::factory()->for($this->user)->create(['domain' => 'already.com', 'website' => 'https://already.com', 'emails' => ['old@already.com']]);
