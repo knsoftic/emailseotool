@@ -8,7 +8,7 @@
     <div class="page-header">
         <div>
             <h1>Welcome, {{ $user->name }}</h1>
-            <p>Your email accounts and limits at a glance.</p>
+            <p>Your email, campaigns and limits at a glance.</p>
         </div>
     </div>
 
@@ -57,6 +57,8 @@
             </div>
         @endforeach
     </div>
+
+    @include('user.partials.dashboard-campaigns')
 
     <div class="row g-3">
         <div class="col-xl-8">
