@@ -60,6 +60,7 @@
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="form-label" for="f-outreach">Emailed before?</label>
+                                <x-help text="Picks contacts by your earlier campaign emails to them. Contacts who replied are left out unless you choose them, so nobody gets the same pitch twice." />
                                 <select id="f-outreach" name="filters[outreach]" class="form-select" data-filter>
                                     @foreach (\App\Services\Marketing\CampaignAudience::OUTREACH as $value => $label)
                                         <option value="{{ $value }}" @selected($f['outreach'] === $value)>{{ $label }}</option>
@@ -101,7 +102,7 @@
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <div class="form-label mb-1">Status</div>
+                                <div class="form-label mb-1">Status <x-help text="Hot, warm and cold are your own marks for how promising a contact is. None ticked = every status." /></div>
                                 <div class="filter-pills">
                                     @foreach (\App\Models\Contact::STATUSES as $status)
                                         <label class="filter-pill">
@@ -114,6 +115,7 @@
 
                             <div class="col-md-4">
                                 <label class="form-label" for="f-price">Price</label>
+                                <x-help text="The guest post price saved on each contact. Choose a range, or only contacts with no price yet." />
                                 <select id="f-price" name="filters[price]" class="form-select" data-filter>
                                     @foreach (\App\Services\Marketing\CampaignAudience::PRICE as $value => $label)
                                         <option value="{{ $value }}" @selected($f['price'] === $value)>{{ $label }}</option>
@@ -131,6 +133,7 @@
 
                             <div class="col-6 col-md-4">
                                 <label class="form-label" for="f-traffic-min">Traffic from</label>
+                                <x-help text="Monthly visitors of the site, as saved on the contact (from your sheet or SEO tool). Empty = any." />
                                 <input id="f-traffic-min" type="number" min="0" name="filters[traffic_min]" value="{{ $f['traffic_min'] }}" class="form-control" placeholder="e.g. 1000" data-filter>
                             </div>
                             <div class="col-6 col-md-4">
@@ -139,12 +142,17 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label" for="f-speed">Site speed from</label>
+                                <x-help text="The PageSpeed (performance) score, 0–100: how fast the site loads. Higher is better." />
                                 <input id="f-speed" type="number" min="0" max="100" name="filters[speed_min]" value="{{ $f['speed_min'] }}" class="form-control" placeholder="0–100" data-filter>
                             </div>
 
-                            @foreach ([['da', 'DA'], ['dr', 'DR']] as [$key, $label])
+                            @foreach ([
+                                ['da', 'DA', 'Domain Authority (Moz), 0–100: how strong the site is in Google. Higher is better.'],
+                                ['dr', 'DR', 'Domain Rating (Ahrefs), 0–100: how strong the links to the site are. Higher is better.'],
+                            ] as [$key, $label, $help])
                                 <div class="col-6 col-md-3">
                                     <label class="form-label" for="f-{{ $key }}-min">{{ $label }} from</label>
+                                    <x-help :text="$help" />
                                     <input id="f-{{ $key }}-min" type="number" min="0" max="100" name="filters[{{ $key }}_min]" value="{{ $f[$key.'_min'] }}" class="form-control" data-filter>
                                 </div>
                                 <div class="col-6 col-md-3">
@@ -154,11 +162,13 @@
                             @endforeach
 
                             <div class="col-6 col-md-4">
-                                <label class="form-label" for="f-spam">SS (spam score) up to</label>
+                                <label class="form-label" for="f-spam">Spam score up to</label>
+                                <x-help text="Moz Spam Score, 0–100%: how much the site looks like sites Google penalised. Up to about 10% is usually safe." />
                                 <input id="f-spam" type="number" min="0" max="100" name="filters[spam_max]" value="{{ $f['spam_max'] }}" class="form-control" placeholder="e.g. 10" data-filter>
                             </div>
                             <div class="col-6 col-md-4">
                                 <label class="form-label" for="f-link">Link</label>
+                                <x-help text="Dofollow links pass SEO value to your site; nofollow links pass little or none." />
                                 <select id="f-link" name="filters[link_type]" class="form-select" data-filter>
                                     <option value="">Dofollow or nofollow</option>
                                     @foreach (\App\Models\Contact::LINK_TYPES as $type)
@@ -168,6 +178,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label" for="f-limit">At most</label>
+                                <x-help text="The most contacts this campaign takes (up to 500). The others stay for a next campaign." />
                                 <div class="input-group">
                                     <input id="f-limit" type="number" min="1" max="{{ \App\Models\Campaign::MAX_RECIPIENTS }}" name="filters[limit]" value="{{ $f['limit'] }}" class="form-control" placeholder="{{ \App\Models\Campaign::MAX_RECIPIENTS }}" data-filter>
                                     <span class="input-group-text">contacts</span>
@@ -175,6 +186,7 @@
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="f-order">Take first</label>
+                                <x-help text="When more contacts match than “At most”, these are taken first." />
                                 <select id="f-order" name="filters[order]" class="form-select" data-filter>
                                     @foreach (\App\Services\Marketing\CampaignAudience::ORDERS as $value => [, , $label])
                                         <option value="{{ $value }}" @selected($f['order'] === $value)>{{ $label }}</option>
@@ -235,7 +247,7 @@
                                 @endif
                             </div>
                             <div class="col-md-6">
-                                <div class="form-label" id="c-account-label">Send from</div>
+                                <div class="form-label" id="c-account-label">Send from <x-help text="Tick several mailboxes to share the sending: each email goes from one of them, in turn. Replies come to the mailbox that sent the email." /></div>
                                 @if ($accounts->isEmpty())
                                     <div class="alert alert-warning py-2 mb-0">None of your mailboxes can send email (disabled or SMTP off). Please ask the administrator.</div>
                                 @else
@@ -270,7 +282,7 @@
                     <div class="card-body">
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <div class="form-label mb-1">Contacts with several emails</div>
+                                <div class="form-label mb-1">Contacts with several emails <x-help text="A contact can have several addresses (for example editor@ and ads@). Send to the first one only, or to each of them." /></div>
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="send_to" id="send-first" value="first" @checked(old('send_to', $defaults['send_to'] ?? 'first') === 'first') data-filter>
                                     <label class="form-check-label" for="send-first">Only the first email</label>
@@ -282,6 +294,7 @@
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="c-speed">Speed</label>
+                                <x-help text="Emails an hour for this campaign (all its mailboxes together). Slow and steady keeps a new domain out of spam folders." />
                                 <select id="c-speed" name="per_hour" @class(['form-select', 'is-invalid' => $errors->has('per_hour')])>
                                     @foreach (\App\Models\Campaign::SPEEDS as $speed)
                                         <option value="{{ $speed }}" @selected((int) old('per_hour', $defaults['per_hour'] ?? 20) === $speed)>{{ $speed }} emails an hour</option>

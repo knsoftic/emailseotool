@@ -100,6 +100,7 @@
 
     <div class="col-md-4">
         <label for="traffic" class="form-label">Monthly traffic</label>
+        <x-help text="Visitors a month, from the site's media kit or an SEO tool (Ahrefs, Semrush, Similarweb)." />
         <input id="traffic" type="number" name="traffic" min="0" step="1" value="{{ old('traffic', $contact->traffic) }}" placeholder="25000"
                @class(['form-control', 'is-invalid' => $errors->has('traffic')])>
         @error('traffic') <div class="invalid-feedback">{{ $message }}</div> @enderror
@@ -115,6 +116,7 @@
     </div>
     <div class="col-md-4">
         <label for="link_type" class="form-label">Link type</label>
+        <x-help text="Dofollow links pass SEO value to your site; nofollow links pass little or none." />
         <select id="link_type" name="link_type" @class(['form-select', 'is-invalid' => $errors->has('link_type')])>
             <option value="">Not known</option>
             <option value="dofollow" @selected(old('link_type', $contact->link_type) === 'dofollow')>Dofollow</option>
@@ -124,7 +126,7 @@
     </div>
 
     <div class="col-12">
-        <span class="form-label d-block">Status</span>
+        <span class="form-label d-block">Status <x-help text="Your own mark: hot = ready to deal, warm = interested, cold = not yet. Campaigns can pick contacts by it." /></span>
         <div class="btn-group" role="group" aria-label="Status">
             @foreach (\App\Models\Contact::STATUSES as $status)
                 <input type="radio" class="btn-check" name="status" id="status-{{ $status }}" value="{{ $status }}" autocomplete="off"

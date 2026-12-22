@@ -158,3 +158,24 @@ document.addEventListener('keydown', function (event) {
         box.select();
     }
 });
+
+// Help tips (<x-help>): hover or keyboard focus shows them; on touch screens a tap does.
+(function () {
+    if (!window.bootstrap || !window.bootstrap.Tooltip) {
+        return;
+    }
+    var touch = window.matchMedia && window.matchMedia('(hover: none)').matches;
+    document.querySelectorAll('.help-tip[data-bs-toggle="tooltip"]').forEach(function (el) {
+        window.bootstrap.Tooltip.getOrCreateInstance(el, { trigger: touch ? 'click' : 'hover focus', container: 'body' });
+    });
+    if (touch) {
+        // A tap elsewhere closes an open tip.
+        document.addEventListener('click', function (event) {
+            document.querySelectorAll('.help-tip[aria-describedby]').forEach(function (el) {
+                if (!el.contains(event.target)) {
+                    window.bootstrap.Tooltip.getOrCreateInstance(el).hide();
+                }
+            });
+        });
+    }
+})();

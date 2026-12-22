@@ -1629,14 +1629,12 @@ code {
 }
 
 /* Dashboard: "Getting started" list */
-.guide-steps {
-    counter-reset: none;
-}
-
 .guide-step {
-    display: flex;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
     align-items: center;
-    gap: .9rem;
+    column-gap: .9rem;
+    row-gap: .45rem;
     padding: .75rem 1.25rem;
     border-top: 1px solid var(--bs-border-color);
 }
@@ -1646,7 +1644,6 @@ code {
 }
 
 .guide-mark {
-    flex: none;
     width: 28px;
     height: 28px;
     display: inline-grid;
@@ -1681,11 +1678,74 @@ code {
 
 @media (max-width: 575.98px) {
     .guide-step {
-        flex-wrap: wrap;
-        padding: .75rem 1rem;
+        grid-template-columns: 28px minmax(0, 1fr);
+        align-items: start;
+        padding: .7rem 1rem;
     }
 
     .guide-step .btn {
-        margin-left: calc(28px + .9rem);
+        grid-column: 2;
+        justify-self: start;
     }
+
+    /* Done steps stay short on a phone. */
+    .guide-step.done {
+        align-items: center;
+    }
+
+    .guide-step.done .small {
+        display: none;
+    }
+}
+
+/* Help tips next to field labels (<x-help>) */
+.help-tip {
+    display: inline-grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    margin: -.2rem 0 0 .15rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--bs-secondary-color);
+    font-size: .85rem;
+    line-height: 1;
+    vertical-align: middle;
+    cursor: help;
+}
+
+.help-tip:hover,
+.help-tip:focus-visible {
+    color: var(--bs-primary);
+}
+
+.help-tip:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+}
+
+@media (hover: none) {
+    /* A bigger tap target on phones, same look. */
+    .help-tip {
+        width: 1.9rem;
+        height: 1.9rem;
+        margin: -.45rem -.2rem -.45rem 0;
+    }
+}
+
+.tooltip {
+    --bs-tooltip-max-width: 280px;
+    --bs-tooltip-font-size: .8rem;
+}
+
+.tooltip-inner {
+    text-align: left;
+}
+
+/* Screen-reader-only labels inside a scrolling table stay inside it
+   (otherwise they widen the page on phones). */
+.table-responsive {
+    position: relative;
 }
