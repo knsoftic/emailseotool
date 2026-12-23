@@ -209,4 +209,23 @@ class RapidApiSourcesTest extends TestCase
         $this->actingAs($admin, 'admin')->delete(route('admin.beta-features.rapidapi.destroy', $added));
         $this->assertModelMissing($added);
     }
+
+    public function test_the_admin_sees_the_api_list_with_links(): void
+    {
+        $admin = Admin::factory()->create();
+        $this->enable(self::DR_HOST);
+
+        $this->actingAs($admin, 'admin')->get(route('admin.beta-features.api-list'))->assertOk()
+            ->assertSee('SEO API list')
+            ->assertSee('Domain Metrics Check')
+            ->assertSee('Bulk Moz Da PA Checker (Krishna)')
+            ->assertSee('https://rapidapi.com/seodataset/api/ahrefs-domain-research/pricing', false)
+            ->assertSee('https://keywordseverywhere.com/account/openpagerank', false)
+            ->assertSee('In the checker · On')
+            ->assertSee('In the checker · Off')
+            ->assertSee('Not added');
+
+        $this->actingAs($admin, 'admin')->get(route('admin.beta-features.index'))
+            ->assertSee(route('admin.beta-features.api-list'), false);
+    }
 }

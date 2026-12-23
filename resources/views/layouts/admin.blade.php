@@ -53,8 +53,11 @@
                     </a>
 
                     <div class="sidebar-label">Beta</div>
-                    <a href="{{ route('admin.beta-features.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.beta-features.*')])>
+                    <a href="{{ route('admin.beta-features.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.beta-features.*') && ! request()->routeIs('admin.beta-features.api-list')])>
                         <i class="bi bi-rocket-takeoff"></i> Beta Features
+                    </a>
+                    <a href="{{ route('admin.beta-features.api-list') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.beta-features.api-list')])>
+                        <i class="bi bi-list-ul"></i> SEO API list
                     </a>
 
                     <div class="sidebar-label">Account</div>

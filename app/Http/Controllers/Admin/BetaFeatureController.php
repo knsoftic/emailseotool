@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Seo\DomainMetrics;
 use App\Services\Seo\RapidApiPool;
 use App\Support\Features;
+use App\Support\SeoApiCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -43,6 +44,16 @@ class BetaFeatureController extends Controller
             'providers' => $providers,
             'monthly' => ['da' => $monthly('da'), 'dr' => $monthly('dr')],
             'rapidKey' => AppSetting::get(RapidApiPool::KEY_SETTING) !== null,
+        ]);
+    }
+
+    /** All the score APIs found, with buttons to their pages and pricing. */
+    public function apiList(): View
+    {
+        return view('admin.beta-features.api-list', [
+            'groups' => collect(SeoApiCatalog::APIS)->groupBy(0),
+            'providers' => SeoApiProvider::query()->get()->keyBy('link'),
+            'oprSaved' => AppSetting::get('seo.opr_key') !== null,
         ]);
     }
 

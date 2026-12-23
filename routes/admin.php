@@ -89,6 +89,7 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
 
     // Beta features: beta testers, beta or public, and the domain authority checker's API keys
     Route::get('beta-features', [BetaFeatureController::class, 'index'])->name('beta-features.index');
+    Route::get('beta-features/api-list', [BetaFeatureController::class, 'apiList'])->name('beta-features.api-list');
     Route::patch('beta-features/{feature}', [BetaFeatureController::class, 'update'])->where('feature', '[a-z0-9-]+')->name('beta-features.update');
     Route::post('beta-features/testers', [BetaFeatureController::class, 'addTester'])->name('beta-features.testers.store');
     Route::delete('beta-features/testers/{user}', [BetaFeatureController::class, 'removeTester'])->name('beta-features.testers.destroy');

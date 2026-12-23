@@ -166,9 +166,12 @@
     <div class="card mt-3" id="rapidapi">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="fw-semibold"><i class="bi bi-shuffle me-1"></i> RapidAPI sources: DA, PA, Spam, DR (taking turns)</span>
-            <span class="small text-body-secondary">
-                On: {{ $providers->where('enabled', true)->count() }} of {{ $providers->count() }}
-                · About {{ number_format($monthly['da']) }} DA and {{ number_format($monthly['dr']) }} DR checks a month
+            <span class="d-flex flex-wrap align-items-center gap-2">
+                <span class="small text-body-secondary">
+                    On: {{ $providers->where('enabled', true)->count() }} of {{ $providers->count() }}
+                    · About {{ number_format($monthly['da']) }} DA and {{ number_format($monthly['dr']) }} DR checks a month
+                </span>
+                <a href="{{ route('admin.beta-features.api-list') }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-list-ul me-1"></i>All APIs with links</a>
             </span>
         </div>
         <div class="card-body border-bottom small">
