@@ -52,6 +52,19 @@
                         <i class="bi bi-send"></i> Campaigns
                     </a>
 
+                    @php($userFeatures = \App\Support\Features::forUser($user))
+                    @if ($userFeatures)
+                        <div class="sidebar-label">SEO Tools</div>
+                        @foreach ($userFeatures as $feature)
+                            <a href="{{ route($feature['route']) }}" @class(['sidebar-link', 'active' => request()->routeIs(str_replace('.index', '.*', $feature['route']))])>
+                                <i class="bi {{ $feature['icon'] }}"></i> {{ $feature['name'] }}
+                                @unless ($feature['public'])
+                                    <span class="badge rounded-pill text-bg-warning ms-auto">Beta</span>
+                                @endunless
+                            </a>
+                        @endforeach
+                    @endif
+
                     @if ($user->isRequester())
                         <div class="sidebar-label">Requests</div>
                         <a href="{{ route('account-requests.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('account-requests.*')])>

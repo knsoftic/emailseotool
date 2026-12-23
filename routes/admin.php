@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AccountRequestController;
 use App\Http\Controllers\Admin\ActivityController;
 use App\Http\Controllers\Admin\Auth\LoginController;
+use App\Http\Controllers\Admin\BetaFeatureController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DomainController;
 use App\Http\Controllers\Admin\EmailAccountController;
@@ -84,6 +85,15 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
     Route::get('account-requests/{accountRequest}', [AccountRequestController::class, 'show'])->whereNumber('accountRequest')->name('account-requests.show');
     Route::post('account-requests/{accountRequest}/approve', [AccountRequestController::class, 'approve'])->whereNumber('accountRequest')->name('account-requests.approve');
     Route::post('account-requests/{accountRequest}/reject', [AccountRequestController::class, 'reject'])->whereNumber('accountRequest')->name('account-requests.reject');
+
+    // Beta features: beta testers, beta or public, and the domain authority checker's API keys
+    Route::get('beta-features', [BetaFeatureController::class, 'index'])->name('beta-features.index');
+    Route::patch('beta-features/{feature}', [BetaFeatureController::class, 'update'])->where('feature', '[a-z0-9-]+')->name('beta-features.update');
+    Route::post('beta-features/testers', [BetaFeatureController::class, 'addTester'])->name('beta-features.testers.store');
+    Route::delete('beta-features/testers/{user}', [BetaFeatureController::class, 'removeTester'])->name('beta-features.testers.destroy');
+    Route::put('beta-features/keys', [BetaFeatureController::class, 'saveKeys'])->name('beta-features.keys');
+    Route::post('beta-features/keys/test', [BetaFeatureController::class, 'testKeys'])->middleware('throttle:5,1,admin.beta-features.test:')->name('beta-features.keys.test');
+    Route::patch('users/{user}/beta', [UserController::class, 'toggleBeta'])->name('users.beta');
 
     // Email accounts (mailboxes)
     Route::patch('email-accounts/{email_account}/toggle', [EmailAccountController::class, 'toggle'])->name('email-accounts.toggle');

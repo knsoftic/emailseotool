@@ -78,6 +78,7 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
+            'is_beta_tester' => 'boolean',
             'password' => 'hashed',
             'is_active' => 'boolean',
             'plan_id' => 'integer',

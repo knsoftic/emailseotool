@@ -101,6 +101,23 @@
                                 </button>
                             </form>
                         </dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Beta tester</dt>
+                        <dd class="col-7">
+                            @if ($user->is_beta_tester)
+                                <span class="badge text-bg-warning"><i class="bi bi-rocket-takeoff"></i> Beta tester</span>
+                                <div class="text-body-secondary">Sees the features still in beta.</div>
+                            @else
+                                No
+                            @endif
+                            <form method="POST" action="{{ route('admin.users.beta', $user) }}" class="d-inline"
+                                  data-confirm="{{ $user->is_beta_tester ? 'Remove '.$user->name.' from the beta testers?' : 'Make '.$user->name.' a beta tester? They will see the features that are still in beta.' }}">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn btn-link btn-sm p-0 align-baseline {{ $user->is_beta_tester ? '' : 'ms-1' }}">
+                                    {{ $user->is_beta_tester ? 'Remove' : 'Make beta tester' }}
+                                </button>
+                            </form>
+                        </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Plan</dt>
                         <dd class="col-7">
                             @if ($user->plan)

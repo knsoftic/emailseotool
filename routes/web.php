@@ -20,9 +20,11 @@ use App\Http\Controllers\User\PasswordController;
 use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\ScreenTimeController;
 use App\Http\Controllers\User\SearchController;
+use App\Http\Controllers\User\Seo\DomainMetricsController;
 use App\Http\Controllers\User\StorageController;
 use App\Http\Controllers\User\WebmailController;
 use App\Http\Controllers\User\WebmailFolderController;
+use App\Support\Features;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
@@ -114,6 +116,12 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
     });
 
     // Email marketing (own contacts and templates only; others return 404)
+    // Beta features (App\Support\Features): only beta testers until the admin makes them public.
+    Route::middleware('feature:'.Features::DOMAIN_METRICS)->prefix('/seo/domain-authority')->name('seo.domain-metrics.')->group(function () {
+        Route::get('/', [DomainMetricsController::class, 'index'])->name('index');
+        Route::post('/', [DomainMetricsController::class, 'check'])->middleware('throttle:20,1,seo.domain-metrics:')->name('check');
+    });
+
     Route::prefix('/marketing')->name('marketing.')->group(function () {
         Route::get('/contacts', [ContactController::class, 'index'])->name('contacts.index');
         Route::get('/contacts/create', [ContactController::class, 'create'])->name('contacts.create');

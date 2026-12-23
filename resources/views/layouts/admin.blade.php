@@ -52,6 +52,11 @@
                         <i class="bi bi-hdd-network"></i> Mail Server
                     </a>
 
+                    <div class="sidebar-label">Beta</div>
+                    <a href="{{ route('admin.beta-features.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.beta-features.*')])>
+                        <i class="bi bi-rocket-takeoff"></i> Beta Features
+                    </a>
+
                     <div class="sidebar-label">Account</div>
                     <a href="{{ route('admin.password.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.password.*')])>
                         <i class="bi bi-shield-lock"></i> Change Password

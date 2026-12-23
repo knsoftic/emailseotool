@@ -246,6 +246,16 @@ class UserController extends Controller
             : "{$user->name} is an ordinary user again and can no longer ask for new accounts.");
     }
 
+    /** Beta tester: sees the features that are still in beta (Admin > Beta Features). */
+    public function toggleBeta(User $user): RedirectResponse
+    {
+        $user->forceFill(['is_beta_tester' => ! $user->is_beta_tester])->save();
+
+        return back()->with('success', $user->is_beta_tester
+            ? "{$user->name} is now a beta tester and sees the beta features."
+            : "{$user->name} is no longer a beta tester.");
+    }
+
     /** Suspend or activate. */
     public function toggleStatus(User $user): RedirectResponse
     {

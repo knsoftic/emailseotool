@@ -1848,3 +1848,23 @@ code {
 .notify-menu-foot:hover {
     background: var(--bs-tertiary-bg);
 }
+
+/* Domain authority checker: score pills (user/seo/domain-metrics.blade.php) */
+.score-pill {
+    display: inline-block;
+    min-width: 2.6rem;
+    padding: .2rem .55rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.score-high { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.score-mid { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.score-low { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+
+.seo-table td,
+.seo-table th {
+    white-space: nowrap;
+}
