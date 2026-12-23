@@ -1749,3 +1749,102 @@ code {
 .table-responsive {
     position: relative;
 }
+
+/* Notification bell (top bar): user/partials/notification-bell.blade.php */
+.notify-bell-count {
+    position: absolute;
+    top: -6px;
+    right: -7px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--bs-danger);
+    color: #fff;
+    font-size: .68rem;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--card-bg);
+}
+
+.notify-menu {
+    width: 340px;
+    max-width: calc(100vw - 1.5rem);
+    overflow: hidden;
+}
+
+.notify-menu-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .75rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.notify-list {
+    max-height: 260px;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.notify-item {
+    display: flex;
+    gap: .65rem;
+    padding: .6rem 1rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.notify-item + .notify-item {
+    border-top: 1px solid var(--bs-border-color-translucent);
+}
+
+.notify-item:hover,
+.notify-item:focus-visible {
+    background: var(--bs-tertiary-bg);
+}
+
+.notify-item-icon {
+    flex: 0 0 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgba(var(--bs-primary-rgb), .12);
+    color: var(--bs-primary);
+}
+
+.notify-item-body {
+    min-width: 0;
+}
+
+.notify-empty {
+    padding: 1rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+    font-size: .875rem;
+}
+
+.notify-section {
+    padding: .75rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color);
+    font-size: .875rem;
+}
+
+.notify-section-title {
+    font-weight: 600;
+    margin-bottom: .35rem;
+}
+
+.notify-menu-foot {
+    display: block;
+    padding: .65rem 1rem;
+    text-align: center;
+    font-size: .875rem;
+    text-decoration: none;
+}
+
+.notify-menu-foot:hover {
+    background: var(--bs-tertiary-bg);
+}

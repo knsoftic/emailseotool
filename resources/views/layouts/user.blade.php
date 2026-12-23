@@ -100,6 +100,7 @@
 
                 <div class="ms-auto ms-md-0 d-flex align-items-center gap-2">
                     <a href="{{ route('search') }}" class="btn-icon d-md-none" aria-label="Search"><i class="bi bi-search"></i></a>
+                    @include('user.partials.notification-bell')
                     @include('partials.theme-toggle')
                     @include('partials.account-menu', [
                         'account' => $user,
@@ -132,4 +133,5 @@
     <script src="{{ \App\Support\Asset::url('js/screen-time.js') }}"></script>
     <script src="{{ \App\Support\Asset::url('js/mail-alerts.js') }}"></script>
     <script src="{{ \App\Support\Asset::url('js/webmail.js') }}"></script>
+    <script src="{{ \App\Support\Asset::url('js/notification-bell.js') }}"></script>
 @endpush

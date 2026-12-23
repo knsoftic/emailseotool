@@ -1,4 +1,9 @@
-/* Hunario system emails: Laravel's default theme in the panel colours (ledger green on paper). */
+/*
+ * Hunario system emails, in the panel colours (ledger green on paper).
+ * Inlined into each email by Laravel (config/mail.php markdown.theme).
+ * Frame: resources/views/vendor/mail/html, text: vendor/notifications/email.blade.php.
+ */
+
 /* Base */
 
 body,
@@ -11,10 +16,10 @@ body *:not(html):not(style):not(br):not(tr):not(code) {
 
 body {
     -webkit-text-size-adjust: none;
-    background-color: #ffffff;
-    color: #52525b;
+    background-color: #f4f1ea;
+    color: #3f3d38;
     height: 100%;
-    line-height: 1.4;
+    line-height: 1.5;
     margin: 0;
     padding: 0;
     width: 100% !important;
@@ -24,7 +29,7 @@ p,
 ul,
 ol,
 blockquote {
-    line-height: 1.4;
+    line-height: 1.6;
     text-align: start;
 }
 
@@ -40,35 +45,44 @@ a img {
 
 h1 {
     color: #24221d;
-    font-size: 18px;
+    font-size: 20px;
     font-weight: bold;
     margin-top: 0;
+    margin-bottom: 14px;
     text-align: start;
 }
 
 h2 {
-    font-size: 16px;
+    color: #24221d;
+    font-size: 17px;
     font-weight: bold;
     margin-top: 0;
     text-align: start;
 }
 
 h3 {
-    font-size: 14px;
+    color: #24221d;
+    font-size: 15px;
     font-weight: bold;
     margin-top: 0;
-    text-align: left;
+    text-align: start;
 }
 
 p {
-    font-size: 16px;
-    line-height: 1.5em;
+    color: #3f3d38;
+    font-size: 15px;
+    line-height: 1.6em;
     margin-top: 0;
-    text-align: left;
+    margin-bottom: 14px;
+    text-align: start;
 }
 
 p.sub {
     font-size: 12px;
+}
+
+strong {
+    color: #24221d;
 }
 
 img {
@@ -83,7 +97,7 @@ img {
     -premailer-width: 100%;
     background-color: #f4f1ea;
     margin: 0;
-    padding: 0;
+    padding: 0 12px;
     width: 100%;
 }
 
@@ -96,17 +110,38 @@ img {
     width: 100%;
 }
 
-/* Header */
+/* Header: a green letter mark and the name */
 
 .header {
-    padding: 25px 0;
+    padding: 32px 0 22px;
     text-align: center;
 }
 
-.header a {
-    color: #1e6b52;
+.brand {
+    margin: 0 auto;
+}
+
+.brand-mark {
+    background-color: #1e6b52;
+    border-radius: 9px;
+    color: #ffffff;
     font-size: 19px;
     font-weight: bold;
+    height: 36px;
+    line-height: 36px;
+    text-align: center;
+    width: 36px;
+}
+
+.brand-name {
+    padding-left: 10px;
+}
+
+.brand-name a {
+    color: #24221d;
+    font-size: 21px;
+    font-weight: bold;
+    letter-spacing: -0.2px;
     text-decoration: none;
 }
 
@@ -120,7 +155,7 @@ img {
     width: 75px;
 }
 
-/* Body */
+/* Body: a white card with a green line on top */
 
 .body {
     -premailer-cellpadding: 0;
@@ -139,29 +174,42 @@ img {
     -premailer-cellspacing: 0;
     -premailer-width: 570px;
     background-color: #ffffff;
-    border-color: #e2dccf;
-    border-radius: 4px;
-    border-width: 1px;
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+    border: 1px solid #e2dccf;
+    border-radius: 10px;
+    box-shadow: 0 2px 6px 0 rgba(36, 34, 29, 0.06);
     margin: 0 auto;
+    overflow: hidden;
     padding: 0;
     width: 570px;
 }
 
-.inner-body a {
-    word-break: break-all;
+.accent-bar {
+    background-color: #1e6b52;
+    font-size: 0;
+    height: 4px;
+    line-height: 0;
 }
 
-/* Subcopy */
+.content-cell {
+    max-width: 100vw;
+    padding: 34px 40px 30px;
+}
+
+/* Subcopy: the link under the button */
 
 .subcopy {
-    border-top: 1px solid #e2dccf;
-    margin-top: 25px;
-    padding-top: 25px;
+    border-top: 1px solid #ece6da;
+    margin-top: 26px;
+    padding-top: 18px;
 }
 
 .subcopy p {
-    font-size: 14px;
+    color: #8a857a;
+    font-size: 13px;
+}
+
+.subcopy a {
+    word-break: break-all;
 }
 
 /* Footer */
@@ -176,15 +224,22 @@ img {
     width: 570px;
 }
 
+.footer .content-cell {
+    padding: 22px 32px 36px;
+}
+
 .footer p {
-    color: #a1a1aa;
+    color: #8a857a;
     font-size: 12px;
+    line-height: 1.6em;
+    margin-bottom: 6px;
     text-align: center;
 }
 
 .footer a {
-    color: #a1a1aa;
-    text-decoration: underline;
+    color: #1e6b52;
+    font-weight: 600;
+    text-decoration: none;
 }
 
 /* Tables */
@@ -193,27 +248,26 @@ img {
     -premailer-cellpadding: 0;
     -premailer-cellspacing: 0;
     -premailer-width: 100%;
-    margin: 30px auto;
+    margin: 24px auto;
     width: 100%;
 }
 
 .table th {
     border-bottom: 1px solid #e2dccf;
+    color: #24221d;
+    font-size: 13px;
     margin: 0;
     padding-bottom: 8px;
+    text-align: left;
 }
 
 .table td {
-    color: #52525b;
-    font-size: 15px;
+    border-bottom: 1px solid #f0ebe1;
+    color: #3f3d38;
+    font-size: 14px;
     line-height: 18px;
     margin: 0;
     padding: 10px 0;
-}
-
-.content-cell {
-    max-width: 100vw;
-    padding: 32px;
 }
 
 /* Buttons */
@@ -222,7 +276,7 @@ img {
     -premailer-cellpadding: 0;
     -premailer-cellspacing: 0;
     -premailer-width: 100%;
-    margin: 30px auto;
+    margin: 28px auto;
     padding: 0;
     text-align: center;
     width: 100%;
@@ -231,38 +285,33 @@ img {
 
 .button {
     -webkit-text-size-adjust: none;
-    border-radius: 4px;
-    color: #fff;
+    border-radius: 8px;
+    color: #ffffff;
     display: inline-block;
+    font-size: 15px;
+    font-weight: 600;
     overflow: hidden;
     text-decoration: none;
 }
 
 .button-blue,
-.button-primary {
-    background-color: #1e6b52;
-    border-bottom: 8px solid #1e6b52;
-    border-left: 18px solid #1e6b52;
-    border-right: 18px solid #1e6b52;
-    border-top: 8px solid #1e6b52;
-}
-
+.button-primary,
 .button-green,
 .button-success {
     background-color: #1e6b52;
-    border-bottom: 8px solid #1e6b52;
-    border-left: 18px solid #1e6b52;
-    border-right: 18px solid #1e6b52;
-    border-top: 8px solid #1e6b52;
+    border-bottom: 12px solid #1e6b52;
+    border-left: 26px solid #1e6b52;
+    border-right: 26px solid #1e6b52;
+    border-top: 12px solid #1e6b52;
 }
 
 .button-red,
 .button-error {
     background-color: #b4432a;
-    border-bottom: 8px solid #b4432a;
-    border-left: 18px solid #b4432a;
-    border-right: 18px solid #b4432a;
-    border-top: 8px solid #b4432a;
+    border-bottom: 12px solid #b4432a;
+    border-left: 26px solid #b4432a;
+    border-right: 26px solid #b4432a;
+    border-top: 12px solid #b4432a;
 }
 
 /* Panels */
@@ -274,12 +323,13 @@ img {
 
 .panel-content {
     background-color: #f4f1ea;
-    color: #52525b;
-    padding: 16px;
+    border-radius: 0 6px 6px 0;
+    color: #3f3d38;
+    padding: 14px 16px;
 }
 
 .panel-content p {
-    color: #52525b;
+    color: #3f3d38;
 }
 
 .panel-item {
@@ -289,6 +339,68 @@ img {
 .panel-item p:last-of-type {
     margin-bottom: 0;
     padding-bottom: 0;
+}
+
+/* New-mail list (mail/new-mail.blade.php) */
+
+.mail-list {
+    -premailer-cellpadding: 0;
+    -premailer-cellspacing: 0;
+    border-top: 1px solid #ece6da;
+    margin: 6px 0 4px;
+    width: 100%;
+}
+
+.mail-item {
+    border-bottom: 1px solid #ece6da;
+    border-left: 3px solid #1e6b52;
+    padding: 12px 0 12px 14px;
+}
+
+.mail-from {
+    color: #24221d;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4em;
+    margin: 0 0 2px;
+}
+
+.mail-subject {
+    font-size: 15px;
+    line-height: 1.4em;
+    margin: 0 0 3px;
+}
+
+.mail-subject a {
+    color: #1e6b52;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.mail-meta {
+    color: #8a857a;
+    font-size: 12px;
+    line-height: 1.4em;
+    margin: 0;
+}
+
+.mail-more {
+    color: #8a857a;
+    font-size: 13px;
+    padding: 10px 0 0 17px;
+}
+
+/* Small print */
+
+.note {
+    color: #8a857a;
+    font-size: 13px;
+}
+
+.salutation {
+    color: #52525b;
+    margin-top: 22px;
+    margin-bottom: 0;
 }
 
 /* Utilities */

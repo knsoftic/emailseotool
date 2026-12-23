@@ -95,13 +95,43 @@ class ProfileController extends Controller
     /** Which emails the user gets (security emails always go out). */
     public function updateNotifications(Request $request): RedirectResponse
     {
-        $request->user()->settings()->updateOrCreate([], [
-            'notify_new_mail' => $request->boolean('notify_new_mail'),
+        $user = $request->user();
+        $request->validate(['new_mail_mode' => ['nullable', Rule::in(array_keys(UserSetting::NEW_MAIL_MODES))]]);
+
+        // The choice of three; older forms sent only the on/off switch.
+        $this->saveNewMailMode($request, $request->input('new_mail_mode') ?? ($request->boolean('notify_new_mail') ? 'away' : 'off'));
+        $user->settings()->updateOrCreate([], [
             'notify_campaigns' => $request->boolean('notify_campaigns'),
             'notify_account' => $request->boolean('notify_account'),
         ]);
 
         return redirect()->to(route('profile.edit').'#email-notifications')->with('success', 'Your email notification choices have been saved.');
+    }
+
+    /** The bell menu: only when new mail is emailed to the login address. */
+    public function updateNewMailMode(Request $request): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate(['new_mail_mode' => ['required', Rule::in(array_keys(UserSetting::NEW_MAIL_MODES))]]);
+        $this->saveNewMailMode($request, $data['new_mail_mode']);
+        $message = 'New-email notifications: '.UserSetting::NEW_MAIL_MODES[$data['new_mail_mode']].'.';
+
+        return $request->expectsJson()
+            ? response()->json(['saved' => true, 'message' => $message])
+            : back()->with('success', $message);
+    }
+
+    private function saveNewMailMode(Request $request, string $mode): void
+    {
+        $user = $request->user();
+        $before = $user->newMailMode();
+
+        $user->settings()->updateOrCreate([], ['notify_new_mail' => $mode !== 'off', 'new_mail_mode' => $mode]);
+        $user->unsetRelation('settings');
+
+        // Turned on again: start from the mail there is now, not from what came while it was off.
+        if ($before === 'off' && $mode !== 'off') {
+            $user->emailAccounts()->update(['notified_uidnext' => null]);
+        }
     }
 
     public function updateSettings(Request $request): RedirectResponse

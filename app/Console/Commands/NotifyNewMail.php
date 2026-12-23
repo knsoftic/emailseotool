@@ -9,19 +9,25 @@ use App\Services\Webmail\MailStore;
 use App\Services\Webmail\MailStoreFactory;
 use App\Support\SystemMail;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Throwable;
 
 /**
- * New emails in a user's mailboxes while they are away from the panel: one
- * email to their (confirmed) login email listing them. Each mailbox keeps the
- * Inbox UIDNEXT up to which mail was announced or seen (notified_uidnext).
+ * New emails in a user's mailboxes: one email to their (confirmed) login
+ * email listing them. Each user chooses (Profile & Settings):
+ * - away: only while they are away from the panel, at most one email every
+ *   notify.new_mail_gap_minutes (run every five minutes);
+ * - instant: every new email, right away (run every minute with --instant);
+ * - off: never.
+ * Each mailbox keeps the Inbox UIDNEXT up to which mail was announced or
+ * seen (notified_uidnext).
  */
 class NotifyNewMail extends Command
 {
-    protected $signature = 'notify:new-mail';
+    protected $signature = 'notify:new-mail {--instant : Only the users who want every new email right away}';
 
-    protected $description = 'Email users about new mail that arrived while they were not in the panel';
+    protected $description = 'Email users about new mail in their mailboxes (while away, or every email with --instant)';
 
     private const LISTED = 10;
 
@@ -34,13 +40,21 @@ class NotifyNewMail extends Command
         }
 
         $sent = 0;
+        $instant = (bool) $this->option('instant');
+        $wantsInstant = fn ($q) => $q->where('notify_new_mail', true)->where('new_mail_mode', 'instant');
+
         User::query()
             ->where('is_active', true)
             ->whereHas('emailAccounts', fn ($q) => $q->where('is_active', true))
+            // Each run takes its own users; users who turned it off are not looked at.
+            ->when($instant, fn ($q) => $q->whereHas('settings', $wantsInstant))
+            ->when(! $instant, fn ($q) => $q->whereDoesntHave('settings', fn ($s) => $s->where(
+                fn ($w) => $w->where('notify_new_mail', false)->orWhereIn('new_mail_mode', ['instant', 'off'])
+            )))
             ->with(['settings', 'emailAccounts' => fn ($q) => $q->with('domain')->where('is_active', true)->orderBy('email')])
-            ->chunkById(50, function (Collection $users) use ($stores, &$sent) {
+            ->chunkById(50, function (Collection $users) use ($stores, $instant, &$sent) {
                 foreach ($users as $user) {
-                    $sent += (int) $this->checkUser($user, $stores);
+                    $sent += (int) $this->checkUser($user, $stores, $instant);
                 }
             });
 
@@ -49,12 +63,13 @@ class NotifyNewMail extends Command
         return self::SUCCESS;
     }
 
-    private function checkUser(User $user, MailStoreFactory $stores): bool
+    private function checkUser(User $user, MailStoreFactory $stores, bool $instant): bool
     {
         $ownAddress = $user->emailAccounts->contains(fn (EmailAccount $a) => strcasecmp($a->email, (string) $user->email) === 0);
         $wants = $user->canLogIn() && $user->wantsEmail('new_mail') && $user->hasVerifiedEmail() && ! $ownAddress;
-        $online = $user->pageViews()->where('last_seen_at', '>=', now()->subMinutes((int) config('notify.away_after_minutes')))->exists();
-        $waiting = $user->new_mail_notified_at !== null
+        // "Every new email": also while in the panel, and without waiting between emails.
+        $online = ! $instant && $user->pageViews()->where('last_seen_at', '>=', now()->subMinutes((int) config('notify.away_after_minutes')))->exists();
+        $waiting = ! $instant && $user->new_mail_notified_at !== null
             && $user->new_mail_notified_at->gt(now()->subMinutes((int) config('notify.new_mail_gap_minutes')));
         $ourAddress = strtolower((string) config('mail.from.address'));
 
@@ -84,7 +99,13 @@ class NotifyNewMail extends Command
                 }
 
                 foreach ($this->newHeaders($store, $from, $ourAddress) as $header) {
-                    $emails[] = ['account' => $account->email, 'from' => $header['fromEmail'], 'subject' => $header['subject'] !== '' ? $header['subject'] : '(no subject)', 'date' => $header['date']];
+                    $emails[] = [
+                        'account' => $account->email,
+                        'from' => $header['fromEmail'],
+                        'subject' => $header['subject'] !== '' ? $header['subject'] : '(no subject)',
+                        'date' => $header['date'],
+                        'url' => route('mail.show', [$account->id, $header['uid'], 'folder' => 'INBOX']),
+                    ];
                 }
                 $advance[$account->id] = $next;
             } catch (Throwable $e) {
@@ -105,9 +126,12 @@ class NotifyNewMail extends Command
         }
 
         usort($emails, fn ($a, $b) => ($b['date']?->getTimestamp() ?? 0) <=> ($a['date']?->getTimestamp() ?? 0));
-        $listed = array_map(fn ($e) => ['account' => $e['account'], 'from' => $e['from'], 'subject' => $e['subject']], array_slice($emails, 0, self::LISTED));
+        $listed = array_map(fn ($e) => [
+            'account' => $e['account'], 'from' => $e['from'], 'subject' => $e['subject'], 'url' => $e['url'],
+            'at' => $e['date'] !== null ? $user->localTime(Carbon::instance($e['date']))->format('d M, H:i') : null,
+        ], array_slice($emails, 0, self::LISTED));
 
-        if (! SystemMail::send($user, new NewMailWhileAway($listed, count($emails)))) {
+        if (! SystemMail::send($user, new NewMailWhileAway($listed, count($emails), away: ! $instant))) {
             return false; // tried again next time
         }
 

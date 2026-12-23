@@ -250,6 +250,17 @@ class User extends Authenticatable implements MustVerifyEmail
         return (bool) ($this->settings->{'notify_'.$kind} ?? true);
     }
 
+    /** When the login email hears about new mail: instant, away or off (see UserSetting::NEW_MAIL_MODES). */
+    public function newMailMode(): string
+    {
+        if (! $this->wantsEmail('new_mail')) {
+            return 'off';
+        }
+        $mode = (string) ($this->settings->new_mail_mode ?? 'away');
+
+        return array_key_exists($mode, UserSetting::NEW_MAIL_MODES) ? $mode : 'away';
+    }
+
     /** The login email is one of the user's own mailboxes here. */
     public function loginEmailIsOwnMailbox(): bool
     {

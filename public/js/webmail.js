@@ -170,6 +170,45 @@
         new window.bootstrap.Toast(el, { delay: 8000 }).show();
     };
 
+    // Bell menu in the top bar: the mailboxes with unread email, newest email first.
+    var bellList = document.querySelector('[data-bell-list]');
+    var renderBell = function (accounts) {
+        if (!bellList) {
+            return;
+        }
+        var unread = accounts.filter(function (account) { return account.unseen > 0 && account.latest; });
+        bellList.textContent = '';
+        if (!unread.length) {
+            var empty = document.createElement('div');
+            empty.className = 'notify-empty';
+            empty.textContent = 'No new emails.';
+            bellList.append(empty);
+            return;
+        }
+        unread.slice(0, 6).forEach(function (account) {
+            var item = document.createElement('a');
+            item.className = 'notify-item';
+            item.href = account.latest.url;
+            var icon = document.createElement('span');
+            icon.className = 'notify-item-icon';
+            icon.innerHTML = '<i class="bi bi-envelope-fill"></i>';
+            var body = document.createElement('span');
+            body.className = 'notify-item-body';
+            var from = document.createElement('span');
+            from.className = 'd-block fw-semibold text-truncate';
+            from.textContent = account.latest.from;
+            var subject = document.createElement('span');
+            subject.className = 'd-block small text-truncate';
+            subject.textContent = account.latest.subject;
+            var meta = document.createElement('span');
+            meta.className = 'd-block small text-body-secondary text-truncate';
+            meta.textContent = account.email + ' · ' + account.unseen + ' unread';
+            body.append(from, subject, meta);
+            item.append(icon, body);
+            bellList.append(item);
+        });
+    };
+
     // Also while the tab is hidden (browsers then check about once a minute):
     // that is when a bell is needed (mail-alerts.js).
     var check = function () {
@@ -183,6 +222,7 @@
                     badge.textContent = data.total > 99 ? '99+' : String(data.total);
                     badge.hidden = data.total === 0;
                 });
+                renderBell(data.accounts);
 
                 var changed = false;
                 data.accounts.forEach(function (account) {

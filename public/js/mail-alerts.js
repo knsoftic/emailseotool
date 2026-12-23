@@ -99,17 +99,11 @@
         ring: ring,
     };
 
-    // ---------- Settings (Profile & Settings) ----------
-    var box = document.querySelector('[data-mail-alerts]');
-    if (!box) { return; }
+    // ---------- Settings (Profile & Settings, and the bell menu) ----------
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('[data-mail-alerts]'));
+    if (!boxes.length) { return; }
 
-    var status = box.querySelector('[data-alert-status]');
-    var allow = box.querySelector('[data-alert-allow]');
-    var sound = box.querySelector('[data-alert-sound]');
-    var desktop = box.querySelector('[data-alert-desktop]');
-    var test = box.querySelector('[data-alert-test]');
-
-    var show = function () {
+    var showAll = function () {
         var supported = 'Notification' in window;
         var permission = supported ? Notification.permission : 'unsupported';
         var text = {
@@ -118,24 +112,33 @@
             default: 'Desktop notifications are not allowed yet.',
             unsupported: 'This browser cannot show desktop notifications.',
         }[permission];
-        status.textContent = text;
-        allow.hidden = permission !== 'default';
-        desktop.disabled = permission !== 'granted';
-        desktop.checked = permission === 'granted' && get(DESKTOP_KEY, 'on') === 'on';
-        sound.checked = get(SOUND_KEY, 'on') === 'on';
+        boxes.forEach(function (box) {
+            var desktop = box.querySelector('[data-alert-desktop]');
+            box.querySelector('[data-alert-status]').textContent = text;
+            box.querySelector('[data-alert-allow]').hidden = permission !== 'default';
+            desktop.disabled = permission !== 'granted';
+            desktop.checked = permission === 'granted' && get(DESKTOP_KEY, 'on') === 'on';
+            box.querySelector('[data-alert-sound]').checked = get(SOUND_KEY, 'on') === 'on';
+        });
     };
 
-    allow.addEventListener('click', function () {
-        Notification.requestPermission().then(show, show);
-    });
-    sound.addEventListener('change', function () { set(SOUND_KEY, sound.checked ? 'on' : 'off'); });
-    desktop.addEventListener('change', function () { set(DESKTOP_KEY, desktop.checked ? 'on' : 'off'); });
-    test.addEventListener('click', function () {
-        var rang = sound.checked && ring();
-        var shown = notify('Test: new email', 'This is how a new email is announced when you are away.', null, 'hunario-mail-test');
-        test.nextElementSibling.textContent = (rang ? 'Bell played. ' : (sound.checked ? 'The sound could not play. ' : ''))
-            + (shown ? 'Notification shown.' : 'No desktop notification (not allowed or turned off).');
+    boxes.forEach(function (box) {
+        var sound = box.querySelector('[data-alert-sound]');
+        var desktop = box.querySelector('[data-alert-desktop]');
+        var test = box.querySelector('[data-alert-test]');
+
+        box.querySelector('[data-alert-allow]').addEventListener('click', function () {
+            Notification.requestPermission().then(showAll, showAll);
+        });
+        sound.addEventListener('change', function () { set(SOUND_KEY, sound.checked ? 'on' : 'off'); showAll(); });
+        desktop.addEventListener('change', function () { set(DESKTOP_KEY, desktop.checked ? 'on' : 'off'); showAll(); });
+        test.addEventListener('click', function () {
+            var rang = sound.checked && ring();
+            var shown = notify('Test: new email', 'This is how a new email is announced when you are away.', null, 'hunario-mail-test');
+            test.nextElementSibling.textContent = (rang ? 'Bell played. ' : (sound.checked ? 'The sound could not play. ' : ''))
+                + (shown ? 'Notification shown.' : 'No desktop notification (not allowed or turned off).');
+        });
     });
 
-    show();
+    showAll();
 })();

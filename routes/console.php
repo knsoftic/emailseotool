@@ -25,6 +25,7 @@ Schedule::command('campaigns:track')->everyFiveMinutes()->withoutOverlapping(15)
 // Emails to users: new mail while away from the panel, and daily reminders
 // (plan ends soon or has ended, mailbox almost full) at 09:00 Pakistan time.
 Schedule::command('notify:new-mail')->everyFiveMinutes()->withoutOverlapping(15);
+Schedule::command('notify:new-mail', ['--instant'])->everyMinute()->withoutOverlapping(10);
 Schedule::command('notify:account')->dailyAt('09:00')->timezone(config('app.display_timezone'))->withoutOverlapping();
 
 // Screen time older than screentime.keep_days (180 by default) is deleted.

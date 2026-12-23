@@ -11,6 +11,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class UserSetting extends Model
 {
+    /** When the login email gets told about new mail. */
+    public const NEW_MAIL_MODES = [
+        'instant' => 'Every new email, right away',
+        'away' => 'Only when I am away from the panel',
+        'off' => 'Never',
+    ];
+
     public const THEMES = [
         'system' => 'Same as my device',
         'light' => 'Light',
@@ -24,6 +31,7 @@ class UserSetting extends Model
         'theme',
         'timezone',
         'notify_new_mail',
+        'new_mail_mode',
         'notify_campaigns',
         'notify_account',
         'guide_hidden',
@@ -32,6 +40,7 @@ class UserSetting extends Model
     protected $attributes = [
         'theme' => 'system',
         'notify_new_mail' => true,
+        'new_mail_mode' => 'away',
         'notify_campaigns' => true,
         'notify_account' => true,
         'guide_hidden' => false,

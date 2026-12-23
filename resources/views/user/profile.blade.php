@@ -126,8 +126,22 @@
                     <form method="POST" action="{{ route('profile.notifications') }}">
                         @csrf
                         @method('PUT')
+                        @php($newMailMode = $user->newMailMode())
+                        <fieldset class="mb-3">
+                            <legend class="form-label fs-6 fw-semibold mb-1">New emails in my mailboxes</legend>
+                            @foreach ([
+                                'instant' => 'Within about a minute of each new email, also while you are in the panel.',
+                                'away' => 'Only when you have not had the panel open for '.config('notify.away_after_minutes').' minutes. At most one email every '.config('notify.new_mail_gap_minutes').' minutes, listing what came in.',
+                                'off' => 'No emails about new mail.',
+                            ] as $value => $help)
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="radio" name="new_mail_mode" value="{{ $value }}" id="new-mail-{{ $value }}" @checked($newMailMode === $value)>
+                                    <label class="form-check-label" for="new-mail-{{ $value }}">{{ \App\Models\UserSetting::NEW_MAIL_MODES[$value] }}</label>
+                                    <div class="form-text mt-0">{{ $help }}</div>
+                                </div>
+                            @endforeach
+                        </fieldset>
                         @foreach ([
-                            'notify_new_mail' => ['New emails while I am away', 'When emails arrive in your mailboxes and you have not had the panel open for '.config('notify.away_after_minutes').' minutes. At most one email every '.config('notify.new_mail_gap_minutes').' minutes.'],
                             'notify_campaigns' => ['Campaign finished', 'When a campaign has sent all its emails, with the numbers.'],
                             'notify_account' => ['Plan and storage reminders', 'A few days before your account ends, when it has ended, and when a mailbox is almost full.'],
                         ] as $field => [$label, $help])
@@ -139,7 +153,7 @@
                             </div>
                         @endforeach
                         @if ($user->loginEmailIsOwnMailbox())
-                            <div class="alert alert-info small mt-2 mb-0">Your login email is one of your own mailboxes here, so "new emails while I am away" is not sent: it would only arrive in the same inbox. Use a personal address (such as Gmail) as your login email to get it.</div>
+                            <div class="alert alert-info small mt-2 mb-0">Your login email is one of your own mailboxes here, so emails about new mail are not sent: it would only arrive in the same inbox. Use a personal address (such as Gmail) as your login email to get it.</div>
                         @endif
                         <p class="small text-body-secondary mt-2 mb-3">Security emails (password changed, new sign-in, two-factor login) are always sent.</p>
                         <button type="submit" class="btn btn-primary">Save email choices</button>

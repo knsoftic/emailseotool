@@ -269,14 +269,43 @@ class EmailNotificationsTest extends TestCase
         $user = User::factory()->create();
         $this->assertTrue($user->wantsEmail('new_mail'));
 
-        $this->actingAs($user)->get(route('profile.edit'))->assertSee('Email notifications')->assertSee('New emails while I am away');
+        $this->actingAs($user)->get(route('profile.edit'))->assertSee('Email notifications')->assertSee('New emails in my mailboxes')->assertSee('Every new email, right away');
         $this->put(route('profile.notifications'), ['notify_new_mail' => '0', 'notify_campaigns' => '1', 'notify_account' => '0'])
             ->assertRedirect(route('profile.edit').'#email-notifications');
 
         $user = $user->fresh();
         $this->assertFalse($user->wantsEmail('new_mail'));
+        $this->assertSame('off', $user->newMailMode());
         $this->assertTrue($user->wantsEmail('campaigns'));
         $this->assertFalse($user->wantsEmail('account'));
+
+        $this->put(route('profile.notifications'), ['new_mail_mode' => 'instant', 'notify_campaigns' => '1', 'notify_account' => '1']);
+        $this->assertSame('instant', $user->fresh()->newMailMode());
+        $this->put(route('profile.notifications'), ['new_mail_mode' => 'sometimes'])->assertSessionHasErrors('new_mail_mode');
+    }
+
+    public function test_the_bell_menu_shows_and_saves_the_new_mail_choice(): void
+    {
+        $user = User::factory()->create(['email' => 'sana@gmail.test']);
+        $account = EmailAccount::factory()->for($user)->create(['notified_uidnext' => 40]);
+
+        $this->actingAs($user)->get(route('dashboard'))->assertOk()
+            ->assertSee('aria-label="Notifications"', false)
+            ->assertSee('Email me about new mail')
+            ->assertSee('To sana@gmail.test');
+
+        $this->patchJson(route('profile.new-mail-mode'), ['new_mail_mode' => 'off'])->assertOk()->assertJson(['saved' => true]);
+        $this->assertSame('off', $user->fresh()->newMailMode());
+        $this->assertSame(40, $account->fresh()->notified_uidnext);
+
+        // On again: mail that came while it was off is not announced.
+        $this->patchJson(route('profile.new-mail-mode'), ['new_mail_mode' => 'instant'])->assertOk();
+        $this->assertSame('instant', $user->fresh()->newMailMode());
+        $this->assertNull($account->fresh()->notified_uidnext);
+
+        $this->patchJson(route('profile.new-mail-mode'), ['new_mail_mode' => 'loud'])->assertUnprocessable();
+        $this->patch(route('profile.new-mail-mode'), ['new_mail_mode' => 'away'])->assertRedirect();
+        $this->assertSame('away', $user->fresh()->newMailMode());
     }
 
     // ---------- Reminders ----------
@@ -351,6 +380,46 @@ class EmailNotificationsTest extends TestCase
         $inbox->add('INBOX', ['subject' => 'Fifth']);
         $this->artisan('notify:new-mail')->expectsOutput('0 new-mail email(s) sent.');
         Notification::assertSentToTimes($user, NewMailWhileAway::class, 2);
+    }
+
+    public function test_every_new_email_goes_out_right_away_when_chosen(): void
+    {
+        config(['mailserver.connected' => true, 'mailserver.imap_master.password' => 'secret']);
+        $webmail = new FakeWebmail;
+        $this->app->instance(MailStoreFactory::class, $webmail);
+
+        $user = User::factory()->create(['email' => 'sana@gmail.test']);
+        $user->settings()->create(['new_mail_mode' => 'instant']);
+        $account = EmailAccount::factory()->for($user)->create();
+        $inbox = $webmail->store($account);
+        $away = User::factory()->create(['email' => 'ali@gmail.test']);
+        $awayInbox = $webmail->store(EmailAccount::factory()->for($away)->create());
+
+        $this->artisan('notify:new-mail --instant')->assertSuccessful();
+        $this->artisan('notify:new-mail')->assertSuccessful();
+
+        // In the panel right now, and twice within a minute: still an email each time.
+        $user->pageViews()->forceCreate(['user_id' => $user->id, 'path' => '/', 'started_at' => now(), 'last_seen_at' => now()]);
+        $uid = $inbox->add('INBOX', ['fromEmail' => 'client@shop.test', 'subject' => 'Order #12 (paid)']);
+        $awayInbox->add('INBOX', ['subject' => 'For Ali']);
+        $this->artisan('notify:new-mail --instant')->expectsOutput('1 new-mail email(s) sent.');
+        $inbox->add('INBOX', ['subject' => 'Another one']);
+        $this->artisan('notify:new-mail --instant')->expectsOutput('1 new-mail email(s) sent.');
+        Notification::assertSentToTimes($user, NewMailWhileAway::class, 2);
+        Notification::assertNothingSentTo($away);
+
+        // The five-minute run leaves the "every email" users to the instant run, and the other way round.
+        $this->artisan('notify:new-mail')->expectsOutput('1 new-mail email(s) sent.');
+        Notification::assertSentToTimes($user, NewMailWhileAway::class, 2);
+        Notification::assertSentToTimes($away, NewMailWhileAway::class, 1);
+
+        $mail = Notification::sent($user, NewMailWhileAway::class)->first()->toMail($user);
+        $this->assertSame('New email from client@shop.test: Order #12 (paid)', $mail->subject);
+        $html = (string) $mail->render();
+        $this->assertStringContainsString('A new email just arrived in your mailbox', $html);
+        $this->assertStringContainsString('Order #12 (paid)', $html);
+        $this->assertStringContainsString(route('mail.show', [$account->id, $uid, 'folder' => 'INBOX']), $html);
+        $this->assertStringContainsString('You chose to get an email for every new email', $html);
     }
 
     // ---------- Sending never breaks a page ----------
