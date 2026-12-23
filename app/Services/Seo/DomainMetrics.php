@@ -14,7 +14,9 @@ use Throwable;
  * - Moz Links API: Domain Authority, Page Authority, Spam Score
  *   (Access ID + Secret Key, or a Moz API token);
  * - Ahrefs API v3: Domain Rating (paid Ahrefs plans);
- * - Open PageRank: a free 0–10 score and a world rank (free key).
+ * - Open PageRank: a free 0–10 score and a world rank (free key);
+ * - RapidAPI sources (RapidApiPool): DA, PA, Spam and DR when the Moz or
+ *   Ahrefs key above is not set, taking turns between the switched-on ones.
  * DA and DR are those companies' own scores from their link data, so they
  * can only come from their APIs. Results are kept for a week and shared by
  * all users, so one domain is not paid for twice.
@@ -29,6 +31,8 @@ class DomainMetrics
 
     private const TIMEOUT = 20;
 
+    public function __construct(private RapidApiPool $pool = new RapidApiPool) {}
+
     /** Settings (AppSetting keys) => label, shown in Admin > Beta Features. */
     public const SETTINGS = [
         'seo.moz_access_id' => 'Moz Access ID',
@@ -36,6 +40,7 @@ class DomainMetrics
         'seo.moz_token' => 'Moz API token',
         'seo.ahrefs_key' => 'Ahrefs API key',
         'seo.opr_key' => 'Open PageRank API key',
+        RapidApiPool::KEY_SETTING => 'RapidAPI key',
     ];
 
     /**
@@ -46,8 +51,8 @@ class DomainMetrics
     public function sources(): array
     {
         return [
-            'moz' => $this->mozAuth() !== null,
-            'ahrefs' => AppSetting::get('seo.ahrefs_key') !== null,
+            'moz' => $this->mozAuth() !== null || $this->pool->offers(['da', 'pa', 'spam']),
+            'ahrefs' => AppSetting::get('seo.ahrefs_key') !== null || $this->pool->offers(['dr']),
             'opr' => AppSetting::get('seo.opr_key') !== null,
         ];
     }
@@ -113,6 +118,7 @@ class DomainMetrics
             $results = array_fill_keys($ask, ['errors' => []]);
             $this->fromMoz($ask, $results);
             $this->fromAhrefs($ask, $results);
+            $this->fromRapidApi($ask, $results);
             $this->fromOpenPageRank($ask, $results);
 
             foreach ($results as $domain => $values) {
@@ -205,6 +211,37 @@ class DomainMetrics
                     $dr = $json['domain_rating']['domain_rating'] ?? null;
                     $results[$domain]['ahrefs_dr'] = is_numeric($dr) ? round(max(0, min(100, (float) $dr)), 1) : null;
                 });
+        }
+    }
+
+    // ---------- RapidAPI ----------
+
+    /**
+     * DA, PA, Spam (when no Moz key) and DR (when no Ahrefs key) from the
+     * RapidAPI sources, one domain per request.
+     *
+     * @param  list<string>  $domains
+     * @param  array<string, array<string, mixed>>  $results
+     */
+    private function fromRapidApi(array $domains, array &$results): void
+    {
+        $need = array_merge(
+            $this->mozAuth() === null ? ['da', 'pa', 'spam'] : [],
+            AppSetting::get('seo.ahrefs_key') === null ? ['dr'] : [],
+        );
+        if ($need === [] || ! $this->pool->offers($need)) {
+            return;
+        }
+
+        $columns = ['da' => 'moz_da', 'pa' => 'moz_pa', 'spam' => 'moz_spam_score', 'dr' => 'ahrefs_dr'];
+        foreach ($domains as $domain) {
+            $found = $this->pool->fetch($domain, $need);
+            foreach ($found['values'] as $metric => $value) {
+                $results[$domain][$columns[$metric]] = $value;
+            }
+            if ($found['error'] !== null) {
+                $results[$domain]['errors']['rapidapi'] = $found['error'];
+            }
         }
     }
 

@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\MailServerController;
 use App\Http\Controllers\Admin\NicheController;
 use App\Http\Controllers\Admin\PasswordController;
 use App\Http\Controllers\Admin\PlanController;
+use App\Http\Controllers\Admin\RapidApiProviderController;
 use App\Http\Controllers\Admin\ScreenTimeController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserMarketingController;
@@ -93,6 +94,11 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
     Route::delete('beta-features/testers/{user}', [BetaFeatureController::class, 'removeTester'])->name('beta-features.testers.destroy');
     Route::put('beta-features/keys', [BetaFeatureController::class, 'saveKeys'])->name('beta-features.keys');
     Route::post('beta-features/keys/test', [BetaFeatureController::class, 'testKeys'])->middleware('throttle:5,1,admin.beta-features.test:')->name('beta-features.keys.test');
+    Route::post('beta-features/rapidapi', [RapidApiProviderController::class, 'store'])->name('beta-features.rapidapi.store');
+    Route::patch('beta-features/rapidapi/{provider}', [RapidApiProviderController::class, 'update'])->name('beta-features.rapidapi.update');
+    Route::delete('beta-features/rapidapi/{provider}', [RapidApiProviderController::class, 'destroy'])->name('beta-features.rapidapi.destroy');
+    Route::post('beta-features/rapidapi/{provider}/resume', [RapidApiProviderController::class, 'resume'])->name('beta-features.rapidapi.resume');
+    Route::post('beta-features/rapidapi/{provider}/test', [RapidApiProviderController::class, 'test'])->middleware('throttle:10,1,admin.rapidapi.test:')->name('beta-features.rapidapi.test');
     Route::patch('users/{user}/beta', [UserController::class, 'toggleBeta'])->name('users.beta');
 
     // Email accounts (mailboxes)

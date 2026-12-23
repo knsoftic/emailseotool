@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\SeoApiProvider;
 use App\Models\User;
 use App\Services\Seo\DomainMetrics;
+use App\Services\Seo\RapidApiPool;
 use App\Support\Features;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +24,11 @@ class BetaFeatureController extends Controller
     public function index(DomainMetrics $metrics): View
     {
         $testers = User::query()->where('is_beta_tester', true)->orderBy('name')->get();
+        $providers = SeoApiProvider::query()->orderBy('id')->get()->each(fn (SeoApiProvider $p) => $p->refreshPeriod());
+        // Free requests a month from the switched-on RapidAPI sources, for DA and for DR.
+        $monthly = fn (string $metric) => $providers
+            ->filter(fn (SeoApiProvider $p) => $p->enabled && in_array($metric, (array) $p->metrics, true))
+            ->sum(fn (SeoApiProvider $p) => $p->quota_period === 'day' ? $p->quota * 30 : $p->quota);
 
         return view('admin.beta-features.index', [
             'features' => collect(Features::ALL)->map(fn (array $f, string $key) => $f + ['key' => $key, 'public' => Features::isPublic($key)]),
@@ -33,6 +40,9 @@ class BetaFeatureController extends Controller
             ]),
             'sources' => $metrics->sources(),
             'dailyLimit' => $metrics->dailyLimit(),
+            'providers' => $providers,
+            'monthly' => ['da' => $monthly('da'), 'dr' => $monthly('dr')],
+            'rapidKey' => AppSetting::get(RapidApiPool::KEY_SETTING) !== null,
         ]);
     }
 
