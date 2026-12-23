@@ -23,6 +23,23 @@ document.addEventListener('click', function (event) {
     }
 });
 
+// On/off switches that send their form when moved (admin user page):
+// ask the form's data-confirm question first and put the switch back when cancelled.
+document.addEventListener('change', function (event) {
+    var input = event.target;
+    var form = input && input.type === 'checkbox' && input.closest ? input.closest('form[data-switch-form]') : null;
+    if (!form) {
+        return;
+    }
+    var question = form.getAttribute('data-confirm');
+    if (question && !window.confirm(question)) {
+        input.checked = !input.checked;
+        return;
+    }
+    input.disabled = true;
+    HTMLFormElement.prototype.submit.call(form); // already asked: skip the submit handler below
+});
+
 // Ask before submitting forms that have data-confirm="Question?" (e.g. delete).
 document.addEventListener('submit', function (event) {
     var question = event.target.getAttribute('data-confirm');

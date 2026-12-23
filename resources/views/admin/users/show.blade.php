@@ -7,46 +7,27 @@
         <div class="d-flex align-items-center gap-3">
             <x-avatar :name="$user->name" size="lg" />
             <div>
-                <h1 class="d-flex flex-wrap align-items-center gap-2">{{ $user->name }} <x-status-badge :status="$user->status()" /></h1>
+                <h1 class="d-flex flex-wrap align-items-center gap-2">
+                    {{ $user->name }}
+                    <x-status-badge :status="$user->status()" />
+                    @if ($user->isRequester())
+                        <span class="badge text-bg-primary-subtle text-primary-emphasis"><i class="bi bi-person-plus"></i> Account requester</span>
+                    @endif
+                    @if ($user->is_beta_tester)
+                        <span class="badge text-bg-warning"><i class="bi bi-rocket-takeoff"></i> Beta tester</span>
+                    @endif
+                </h1>
                 <p>{{ '@'.$user->username }} · {{ $user->email }}</p>
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-primary"><i class="bi bi-pencil me-1"></i> Edit</a>
             @if ($user->canLogIn())
                 <form method="POST" action="{{ route('admin.users.login-as', $user) }}">
                     @csrf
                     <button type="submit" class="btn btn-outline-primary"><i class="bi bi-box-arrow-in-right me-1"></i> Login as user</button>
                 </form>
             @endif
-            <form method="POST" action="{{ route('admin.users.status', $user) }}"
-                  data-confirm="{{ $user->is_active ? 'Suspend '.$user->name.'? They are logged out and cannot log in.' : 'Activate '.$user->name.'?' }}">
-                @csrf
-                @method('PATCH')
-                @if ($user->is_active)
-                    <button type="submit" class="btn btn-outline-warning"><i class="bi bi-pause-circle me-1"></i> Suspend</button>
-                @else
-                    <button type="submit" class="btn btn-outline-success"><i class="bi bi-play-circle me-1"></i> Activate</button>
-                @endif
-            </form>
-            <form method="POST" action="{{ route('admin.users.reset-password', $user) }}"
-                  data-confirm="Create a new login password for {{ $user->name }}? The old password stops working.">
-                @csrf
-                <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-key me-1"></i> Reset password</button>
-            </form>
-            <form method="POST" action="{{ route('admin.users.password-link', $user) }}"
-                  data-confirm="Email {{ $user->email }} a link to choose a password? Their current password keeps working until they use it.">
-                @csrf
-                <button type="submit" class="btn btn-outline-secondary" title="{{ $user->last_login_at ? 'Email a reset link' : 'Email the welcome email again' }}">
-                    <i class="bi bi-envelope-arrow-up me-1"></i> {{ $user->last_login_at ? 'Email password link' : 'Resend welcome email' }}
-                </button>
-            </form>
-            <form method="POST" action="{{ route('admin.users.destroy', $user) }}"
-                  data-confirm="Delete {{ $user->name }}{{ $user->emailAccounts->count() ? ' and their '.$user->emailAccounts->count().' mailbox(es)' : '' }}? This cannot be undone.">
-                @csrf
-                @method('DELETE')
-                <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash me-1"></i> Delete</button>
-            </form>
+            <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-primary"><i class="bi bi-pencil me-1"></i> Edit</a>
         </div>
     </div>
 
@@ -61,63 +42,167 @@
     @php($sendPercent = $user->daily_send_limit > 0 ? (int) min(100, round($sentToday / $user->daily_send_limit * 100)) : 0)
 
     <div class="row g-3 mb-3">
+        <div class="col-lg-7">
+            <div class="card h-100" id="access">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold"><i class="bi bi-toggles me-1"></i> Access and permissions</span>
+                    <span class="small text-body-secondary">Click a switch to turn it on or off</span>
+                </div>
+                <div class="switch-list">
+                    @include('admin.users._switch', [
+                        'id' => 'active',
+                        'icon' => 'bi-power',
+                        'title' => 'Account active',
+                        'help' => 'On: can log in to the panel. Off: suspended and logged out.',
+                        'on' => (bool) $user->is_active,
+                        'note' => $user->isExpired() ? 'The account has expired, so they cannot log in until it is renewed.' : null,
+                        'action' => route('admin.users.status', $user),
+                        'confirm' => $user->is_active ? 'Suspend '.$user->name.'? They are logged out and cannot log in.' : 'Activate '.$user->name.'? They can log in again.',
+                    ])
+                    @include('admin.users._switch', [
+                        'id' => 'requester',
+                        'icon' => 'bi-person-plus',
+                        'title' => 'Account requester',
+                        'help' => 'Can ask for new users with a mailbox from their panel; you approve each one.',
+                        'on' => $user->isRequester(),
+                        'action' => route('admin.users.role', $user),
+                        'fields' => ['role' => $user->isRequester() ? \App\Models\User::ROLE_USER : \App\Models\User::ROLE_REQUESTER],
+                        'confirm' => $user->isRequester() ? 'Make '.$user->name.' an ordinary user? They can no longer ask for new accounts.' : 'Make '.$user->name.' an account requester? They can ask for new users with a mailbox; you approve each one.',
+                    ])
+                    @include('admin.users._switch', [
+                        'id' => 'beta',
+                        'icon' => 'bi-rocket-takeoff',
+                        'title' => 'Beta tester',
+                        'help' => 'Sees the features that are still in beta (Beta Features).',
+                        'on' => (bool) $user->is_beta_tester,
+                        'action' => route('admin.users.beta', $user),
+                        'confirm' => $user->is_beta_tester ? 'Remove '.$user->name.' from the beta testers? They stop seeing beta features.' : 'Make '.$user->name.' a beta tester? They will see the features that are still in beta.',
+                    ])
+                    @if ($user->hasVerifiedEmail())
+                        @include('admin.users._switch', [
+                            'id' => 'email',
+                            'icon' => 'bi-patch-check',
+                            'title' => 'Login email confirmed',
+                            'help' => $user->email,
+                            'on' => true,
+                            'locked' => 'Confirmed '.\App\Support\Format::local($user->email_verified_at)->format('d M Y, H:i').'.',
+                        ])
+                    @else
+                        @include('admin.users._switch', [
+                            'id' => 'email',
+                            'icon' => 'bi-patch-check',
+                            'title' => 'Login email confirmed',
+                            'help' => $user->email.': they confirm it with an emailed link at their next login.',
+                            'on' => false,
+                            'action' => route('admin.users.confirm-email', $user),
+                            'method' => 'POST',
+                            'confirm' => 'Mark '.$user->email.' as confirmed without the user clicking the link? Only do this when you know the address is theirs.',
+                        ])
+                    @endif
+                    @if ($user->hasTwoFactor())
+                        @include('admin.users._switch', [
+                            'id' => 'two-factor',
+                            'icon' => 'bi-shield-check',
+                            'title' => 'Two-factor login',
+                            'help' => 'A code from their phone app at each login.',
+                            'on' => true,
+                            'action' => route('admin.users.two-factor.disable', $user),
+                            'method' => 'DELETE',
+                            'confirm' => 'Turn off two-factor login for '.$user->name.'? Do this only when they lost their phone and their recovery codes; they can set it up again.',
+                        ])
+                    @else
+                        @include('admin.users._switch', [
+                            'id' => 'two-factor',
+                            'icon' => 'bi-shield-check',
+                            'title' => 'Two-factor login',
+                            'help' => 'A code from their phone app at each login.',
+                            'on' => false,
+                            'locked' => 'Only the user can turn it on, from their panel.',
+                        ])
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header fw-semibold"><i class="bi bi-lightning-charge me-1"></i> Actions</div>
+                <div class="card-body d-grid gap-2">
+                    <form method="POST" action="{{ route('admin.users.reset-password', $user) }}"
+                          data-confirm="Create a new login password for {{ $user->name }}? The old password stops working.">
+                        @csrf
+                        <button type="submit" class="action-btn">
+                            <span class="action-btn-icon"><i class="bi bi-key"></i></span>
+                            <span class="action-btn-text">Reset password<small>Make a new password now; the old one stops working.</small></span>
+                            <i class="bi bi-chevron-right action-btn-chevron" aria-hidden="true"></i>
+                        </button>
+                    </form>
+                    <form method="POST" action="{{ route('admin.users.password-link', $user) }}"
+                          data-confirm="Email {{ $user->email }} a link to choose a password? Their current password keeps working until they use it.">
+                        @csrf
+                        <button type="submit" class="action-btn">
+                            <span class="action-btn-icon"><i class="bi bi-envelope-arrow-up"></i></span>
+                            <span class="action-btn-text">{{ $user->last_login_at ? 'Email password link' : 'Resend welcome email' }}<small>Emails {{ $user->email }} a link to choose a password.</small></span>
+                            <i class="bi bi-chevron-right action-btn-chevron" aria-hidden="true"></i>
+                        </button>
+                    </form>
+
+                    <form method="POST" action="{{ route('admin.users.plan', $user) }}" class="action-box">
+                        @csrf
+                        <label for="give-plan" class="form-label small fw-semibold mb-1"><i class="bi bi-box-seam me-1"></i> Give a plan or renew</label>
+                        @if ($plans->isEmpty())
+                            <p class="small text-body-secondary mb-0">No plans yet. <a href="{{ route('admin.plans.create') }}">Create a plan</a> first.</p>
+                        @else
+                            <div class="input-group input-group-sm has-validation">
+                                <select id="give-plan" name="plan_id" @class(['form-select', 'is-invalid' => $errors->has('plan_id')]) required>
+                                    @foreach ($plans as $plan)
+                                        <option value="{{ $plan->id }}" @selected((string) old('plan_id', $user->plan_id) === (string) $plan->id)>{{ $plan->name }} · {{ $plan->priceLabel() }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="btn btn-primary">Give plan</button>
+                                @error('plan_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                            </div>
+                            <div class="form-text">
+                                The plan's storage and sending limit replace the current ones and it runs from today.
+                                @if ($user->plan && $user->plan->duration_days && $user->expires_at?->isFuture())
+                                    The same plan again adds {{ $user->plan->durationLabel() }} to {{ $user->expires_at->format('d M Y') }}.
+                                @endif
+                            </div>
+                        @endif
+                    </form>
+
+                    <form method="POST" action="{{ route('admin.users.destroy', $user) }}" class="mt-1"
+                          data-confirm="Delete {{ $user->name }}{{ $user->emailAccounts->count() ? ' and their '.$user->emailAccounts->count().' mailbox(es)' : '' }}? This cannot be undone.">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="action-btn action-btn-danger">
+                            <span class="action-btn-icon"><i class="bi bi-trash"></i></span>
+                            <span class="action-btn-text">Delete user<small>Removes the user{{ $user->emailAccounts->count() ? ' and their mailboxes' : '' }}. Cannot be undone.</small></span>
+                            <i class="bi bi-chevron-right action-btn-chevron" aria-hidden="true"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
         <div class="col-lg-4">
             <div class="card h-100">
-                <div class="card-header">Details</div>
+                <div class="card-header fw-semibold"><i class="bi bi-person-vcard me-1"></i> Details</div>
                 <div class="card-body">
                     <dl class="row small mb-0">
                         <dt class="col-5 fw-normal text-body-secondary">Login email</dt>
                         <dd class="col-7">
                             <span class="text-break">{{ $user->email }}</span>
                             @if ($user->hasVerifiedEmail())
-                                <span class="badge text-bg-success-subtle text-success-emphasis ms-1" title="Confirmed {{ \App\Support\Format::local($user->email_verified_at)->format('d M Y, H:i') }}"><i class="bi bi-patch-check-fill"></i> Confirmed</span>
+                                <span class="badge text-bg-success-subtle text-success-emphasis ms-1"><i class="bi bi-patch-check-fill"></i> Confirmed</span>
                             @else
                                 <span class="badge text-bg-warning-subtle text-warning-emphasis ms-1">Not confirmed</span>
-                                <form method="POST" action="{{ route('admin.users.confirm-email', $user) }}" class="d-inline"
-                                      data-confirm="Mark {{ $user->email }} as confirmed without the user clicking the link? Only do this when you know the address is theirs.">
-                                    @csrf
-                                    <button type="submit" class="btn btn-link btn-sm p-0 align-baseline ms-1">Mark as confirmed</button>
-                                </form>
-                                <div class="text-body-secondary">They confirm it with an emailed link at their next login.</div>
                             @endif
                         </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Phone</dt>
                         <dd class="col-7">{{ $user->phone ?: '—' }}</dd>
-                        <dt class="col-5 fw-normal text-body-secondary">Role</dt>
-                        <dd class="col-7">
-                            @if ($user->isRequester())
-                                <span class="badge text-bg-primary-subtle text-primary-emphasis"><i class="bi bi-person-plus"></i> Account requester</span>
-                                <div class="text-body-secondary">Can ask for new users with a mailbox.</div>
-                            @else
-                                User
-                            @endif
-                            <form method="POST" action="{{ route('admin.users.role', $user) }}" class="d-inline"
-                                  data-confirm="{{ $user->isRequester() ? 'Make '.$user->name.' an ordinary user? They can no longer ask for new accounts.' : 'Make '.$user->name.' an account requester? They can ask for new users with a mailbox; you approve each one.' }}">
-                                @csrf
-                                @method('PATCH')
-                                <input type="hidden" name="role" value="{{ $user->isRequester() ? \App\Models\User::ROLE_USER : \App\Models\User::ROLE_REQUESTER }}">
-                                <button type="submit" class="btn btn-link btn-sm p-0 align-baseline {{ $user->isRequester() ? '' : 'ms-1' }}">
-                                    {{ $user->isRequester() ? 'Remove role' : 'Make account requester' }}
-                                </button>
-                            </form>
-                        </dd>
-                        <dt class="col-5 fw-normal text-body-secondary">Beta tester</dt>
-                        <dd class="col-7">
-                            @if ($user->is_beta_tester)
-                                <span class="badge text-bg-warning"><i class="bi bi-rocket-takeoff"></i> Beta tester</span>
-                                <div class="text-body-secondary">Sees the features still in beta.</div>
-                            @else
-                                No
-                            @endif
-                            <form method="POST" action="{{ route('admin.users.beta', $user) }}" class="d-inline"
-                                  data-confirm="{{ $user->is_beta_tester ? 'Remove '.$user->name.' from the beta testers?' : 'Make '.$user->name.' a beta tester? They will see the features that are still in beta.' }}">
-                                @csrf
-                                @method('PATCH')
-                                <button type="submit" class="btn btn-link btn-sm p-0 align-baseline {{ $user->is_beta_tester ? '' : 'ms-1' }}">
-                                    {{ $user->is_beta_tester ? 'Remove' : 'Make beta tester' }}
-                                </button>
-                            </form>
-                        </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Plan</dt>
                         <dd class="col-7">
                             @if ($user->plan)
@@ -145,20 +230,6 @@
                                 <div class="text-warning-emphasis">{{ $daysLeft === 0 ? 'Ends today' : $daysLeft.' '.\Illuminate\Support\Str::plural('day', $daysLeft).' left' }}</div>
                             @endif
                         </dd>
-                        <dt class="col-5 fw-normal text-body-secondary">Two-factor login</dt>
-                        <dd class="col-7">
-                            @if ($user->hasTwoFactor())
-                                <span class="text-success-emphasis"><i class="bi bi-shield-check"></i> On</span>
-                                <form method="POST" action="{{ route('admin.users.two-factor.disable', $user) }}" class="d-inline"
-                                      data-confirm="Turn off two-factor login for {{ $user->name }}? Do this only when they lost their phone and their recovery codes; they can set it up again.">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-link btn-sm p-0 ms-1 align-baseline">Turn off</button>
-                                </form>
-                            @else
-                                <span class="text-body-secondary">Off</span>
-                            @endif
-                        </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Created</dt>
                         <dd class="col-7">{{ \App\Support\Format::local($user->created_at)->format('d M Y, H:i') }}</dd>
                         <dt class="col-5 fw-normal text-body-secondary">Last login</dt>
@@ -171,34 +242,9 @@
                             @endif
                         </dd>
                     </dl>
-
-                    <form method="POST" action="{{ route('admin.users.plan', $user) }}" class="border-top pt-3 mt-3">
-                        @csrf
-                        <label for="give-plan" class="form-label small fw-semibold mb-1">Give a plan or renew</label>
-                        @if ($plans->isEmpty())
-                            <p class="small text-body-secondary mb-0">No plans yet. <a href="{{ route('admin.plans.create') }}">Create a plan</a> first.</p>
-                        @else
-                            <div class="input-group input-group-sm has-validation">
-                                <select id="give-plan" name="plan_id" @class(['form-select', 'is-invalid' => $errors->has('plan_id')]) required>
-                                    @foreach ($plans as $plan)
-                                        <option value="{{ $plan->id }}" @selected((string) old('plan_id', $user->plan_id) === (string) $plan->id)>{{ $plan->name }} · {{ $plan->priceLabel() }}</option>
-                                    @endforeach
-                                </select>
-                                <button type="submit" class="btn btn-outline-primary">Give plan</button>
-                                @error('plan_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                            </div>
-                            <div class="form-text">
-                                The plan's storage and sending limit replace the current ones and it runs from today.
-                                @if ($user->plan && $user->plan->duration_days && $user->expires_at?->isFuture())
-                                    The same plan again adds {{ $user->plan->durationLabel() }} to {{ $user->expires_at->format('d M Y') }}.
-                                @endif
-                            </div>
-                        @endif
-                    </form>
                 </div>
             </div>
         </div>
-
         <div class="col-md-6 col-lg-4">
             <div class="card h-100">
                 <div class="card-header">Storage</div>

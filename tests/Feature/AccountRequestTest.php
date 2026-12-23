@@ -121,7 +121,7 @@ class AccountRequestTest extends TestCase
         $user = User::factory()->create(['name' => 'Bilal']);
         $this->assertFalse($user->isRequester());
 
-        $this->actingAs($this->admin, 'admin')->get(route('admin.users.show', $user))->assertSee('Make account requester');
+        $this->actingAs($this->admin, 'admin')->get(route('admin.users.show', $user))->assertSee('Account requester')->assertSee('an account requester? They can ask for new users', false);
         $this->actingAs($this->admin, 'admin')->patch(route('admin.users.role', $user), ['role' => User::ROLE_REQUESTER])->assertSessionHas('success');
         $this->assertTrue($user->fresh()->isRequester());
         $this->actingAs($user->fresh())->get('/account-requests')->assertOk();

@@ -85,7 +85,7 @@ class BetaFeaturesTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->actingAs($this->admin, 'admin')->get(route('admin.users.show', $user))->assertSee('Make beta tester');
+        $this->actingAs($this->admin, 'admin')->get(route('admin.users.show', $user))->assertSee('Beta tester')->assertSee('a beta tester? They will see the features', false);
         $this->patch(route('admin.users.beta', $user))->assertSessionHas('success');
         $this->assertTrue($user->fresh()->is_beta_tester);
         $this->patch(route('admin.users.beta', $user));
