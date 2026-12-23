@@ -8,6 +8,7 @@
     }
 
     const max = parseInt(list.dataset.max || '5', 10);
+    const noTemplates = add.disabled; // the user has no templates yet
     const rows = () => list.querySelectorAll('[data-follow-up-row]');
     let next = rows().length;
 
@@ -18,11 +19,11 @@
                 title.textContent = 'Follow-up ' + (i + 1);
             }
         });
-        add.disabled = rows().length >= max;
+        add.disabled = noTemplates || rows().length >= max;
     };
 
     add.addEventListener('click', () => {
-        if (rows().length >= max) {
+        if (add.disabled) {
             return;
         }
         list.insertAdjacentHTML('beforeend', empty.innerHTML.split('__INDEX__').join(String(next++)));
