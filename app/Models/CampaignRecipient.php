@@ -25,6 +25,16 @@ class CampaignRecipient extends Model
     protected $fillable = [
         'contact_id', 'email_account_id', 'email', 'domain', 'site_name', 'status', 'attempts', 'message_id', 'token', 'error',
         'sent_at', 'delivered_at', 'replied_at', 'reply_uid', 'reply_subject', 'unsubscribed_at',
+        'follow_ups_sent', 'next_follow_up_at', 'last_follow_up_at', 'follow_up_stopped', 'thread_ids',
+    ];
+
+    /** Why follow-ups ended early, as shown in the report. */
+    public const FOLLOW_UP_STOPS = [
+        'replied' => 'Replied',
+        'failed' => 'Not delivered',
+        'unsubscribed' => 'Unsubscribed',
+        'stopped' => 'Stopped by you',
+        'error' => 'Could not be sent',
     ];
 
     /**
@@ -40,7 +50,21 @@ class CampaignRecipient extends Model
             'delivered_at' => 'datetime',
             'replied_at' => 'datetime',
             'unsubscribed_at' => 'datetime',
+            'follow_ups_sent' => 'integer',
+            'next_follow_up_at' => 'datetime',
+            'last_follow_up_at' => 'datetime',
+            'thread_ids' => 'array',
         ];
+    }
+
+    /**
+     * Message-IDs of every email sent to this recipient, first email first.
+     *
+     * @return list<string>
+     */
+    public function threadMessageIds(): array
+    {
+        return array_values(array_filter(array_merge([$this->message_id], (array) $this->thread_ids)));
     }
 
     /** @return BelongsTo<Campaign, $this> */

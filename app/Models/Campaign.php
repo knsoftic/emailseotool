@@ -102,6 +102,28 @@ class Campaign extends Model
         return $this->hasMany(CampaignRecipient::class);
     }
 
+    /**
+     * Follow-ups, in order: sent in the same conversation to contacts who did not reply.
+     *
+     * @return HasMany<CampaignFollowUp, $this>
+     */
+    public function followUps(): HasMany
+    {
+        return $this->hasMany(CampaignFollowUp::class)->orderBy('position');
+    }
+
+    /** The follow-up at this position (1 = first), if the campaign has it. */
+    public function followUpAt(int $position): ?CampaignFollowUp
+    {
+        return $this->followUps->firstWhere('position', $position);
+    }
+
+    /** Follow-ups go out for this campaign now (not paused or stopped). */
+    public function followUpsRun(): bool
+    {
+        return in_array($this->status, [self::STATUS_SCHEDULED, self::STATUS_SENDING, self::STATUS_COMPLETED], true);
+    }
+
     public function isActive(): bool
     {
         return in_array($this->status, [self::STATUS_SCHEDULED, self::STATUS_SENDING], true);

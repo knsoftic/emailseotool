@@ -141,6 +141,7 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
         Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->whereNumber('campaign')->name('campaigns.pause');
         Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->whereNumber('campaign')->name('campaigns.resume');
         Route::post('/campaigns/{campaign}/cancel', [CampaignController::class, 'cancel'])->whereNumber('campaign')->name('campaigns.cancel');
+        Route::post('/campaigns/{campaign}/stop-follow-ups', [CampaignController::class, 'stopFollowUps'])->whereNumber('campaign')->name('campaigns.stop-follow-ups');
         Route::post('/audiences', [SavedAudienceController::class, 'store'])->name('audiences.store');
         Route::delete('/audiences/{audience}', [SavedAudienceController::class, 'destroy'])->whereNumber('audience')->name('audiences.destroy');
 

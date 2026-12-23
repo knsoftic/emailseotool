@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User\Marketing;
 
 use App\Http\Controllers\Controller;
 use App\Models\Campaign;
+use App\Models\CampaignFollowUp;
 use App\Models\CampaignRecipient;
 use App\Models\Contact;
 use App\Models\EmailAccount;
@@ -71,7 +72,7 @@ class CampaignController extends Controller
         $defaults = [];
 
         // "Copy": the same filters, template, mailboxes and speed as an earlier campaign.
-        $copy = $request->filled('copy') ? $user->campaigns()->with('senders')->whereKey($request->integer('copy'))->first() : null;
+        $copy = $request->filled('copy') ? $user->campaigns()->with('senders', 'followUps')->whereKey($request->integer('copy'))->first() : null;
         if ($copy !== null) {
             $filters = $this->audience->filters((array) $copy->filters);
             $template = $copy->template()->first() ?? $template;
@@ -81,6 +82,8 @@ class CampaignController extends Controller
                 'send_to' => $copy->send_to,
                 'per_hour' => $copy->per_hour,
                 'accounts' => array_values(array_intersect($accounts->modelKeys(), $senders)) ?: $accounts->modelKeys(),
+                'follow_ups' => $copy->followUps->filter(fn ($f) => $f->email_template_id !== null)
+                    ->map(fn ($f) => ['template_id' => $f->email_template_id, 'wait_days' => $f->wait_days])->values()->all(),
             ];
         }
 
@@ -171,7 +174,13 @@ class CampaignController extends Controller
             'when' => ['required', Rule::in(['now', 'later'])],
             'scheduled_at' => ['nullable', 'required_if:when,later', 'date_format:Y-m-d\TH:i'],
             'confirm_consent' => ['accepted'],
+            'follow_ups' => ['nullable', 'array'],
+            'follow_ups.*.template_id' => ['nullable', 'integer', Rule::exists('email_templates', 'id')->where('user_id', $user->id)],
+            'follow_ups.*.wait_days' => ['nullable', 'integer', 'min:1', 'max:'.CampaignFollowUp::MAX_WAIT_DAYS],
         ], [
+            'follow_ups.*.template_id.exists' => 'Choose one of your templates for each follow-up.',
+            'follow_ups.*.wait_days.min' => 'Wait at least 1 day before a follow-up.',
+            'follow_ups.*.wait_days.max' => 'Wait at most '.CampaignFollowUp::MAX_WAIT_DAYS.' days before a follow-up.',
             'email_template_id.required' => 'Choose the template to send.',
             'email_template_id.exists' => 'Choose one of your templates.',
             'email_account_ids.required' => 'Choose at least one of your mailboxes to send from.',
@@ -196,6 +205,7 @@ class CampaignController extends Controller
         }
 
         $template = $user->emailTemplates()->findOrFail($data['email_template_id']);
+        $followUps = $this->followUps($user, (array) ($data['follow_ups'] ?? []));
         $filters = $this->audience->filters($request->input('filters', []));
         $contacts = $this->audience->contacts($user, $filters);
         $rows = $this->audience->recipients($user, $contacts, $data['send_to']);
@@ -204,7 +214,7 @@ class CampaignController extends Controller
             throw ValidationException::withMessages(['filters' => 'No contact matches these filters (contacts need an email, and unsubscribed contacts are left out). Change the filters and try again.']);
         }
 
-        $campaign = DB::transaction(function () use ($user, $data, $accounts, $template, $filters, $rows, $scheduledAt) {
+        $campaign = DB::transaction(function () use ($user, $data, $accounts, $template, $followUps, $filters, $rows, $scheduledAt) {
             $campaign = $user->campaigns()->create([
                 'email_account_id' => $accounts->first()->id,
                 'email_template_id' => $template->id,
@@ -219,6 +229,9 @@ class CampaignController extends Controller
                 'next_send_at' => $scheduledAt,
             ]);
             $campaign->senders()->attach($accounts->modelKeys());
+            foreach ($followUps as $i => $followUp) {
+                $campaign->followUps()->create($followUp + ['position' => $i + 1]);
+            }
 
             $now = now();
             foreach (array_chunk($rows, 200) as $chunk) {
@@ -245,6 +258,9 @@ class CampaignController extends Controller
         $message = $scheduledAt !== null
             ? "Campaign saved: {$emails}, sending starts ".$user->localTime($scheduledAt)->format('d M Y, H:i').'.'
             : "Campaign started: {$emails}, about {$campaign->per_hour} an hour. The first ones go out within a minute.";
+        if ($followUps !== []) {
+            $message .= ' '.count($followUps).' '.Str::plural('follow-up', count($followUps)).' will go to contacts who do not reply.';
+        }
 
         return redirect()->route('marketing.campaigns.report', $campaign)->with('success', $message);
     }
@@ -269,10 +285,11 @@ class CampaignController extends Controller
             ->paginate(50)
             ->withQueryString();
 
-        $campaign->load('emailAccount', 'senders', 'template');
+        $campaign->load('emailAccount', 'senders', 'template', 'followUps.template');
 
         return view('user.marketing.campaigns.report', [
             'campaign' => $campaign,
+            'followUpStats' => $this->followUpStats($campaign),
             'counts' => $campaign->counts(),
             'recipients' => $recipients,
             'tab' => $tab,
@@ -322,6 +339,7 @@ class CampaignController extends Controller
 
         $stopped = DB::transaction(function () use ($campaign) {
             $stopped = $campaign->recipients()->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
+            $campaign->recipients()->whereNotNull('next_follow_up_at')->update(['next_follow_up_at' => null, 'follow_up_stopped' => 'stopped', 'updated_at' => now()]);
             $campaign->update(['status' => Campaign::STATUS_CANCELLED, 'completed_at' => now(), 'next_send_at' => null, 'notice' => null]);
 
             return $stopped;
@@ -332,6 +350,77 @@ class CampaignController extends Controller
         return back()->with('success', $stopped === 1
             ? 'Campaign stopped. 1 email that was still waiting will not be sent.'
             : "Campaign stopped. {$emails} that were still waiting will not be sent.");
+    }
+
+    /** No more follow-ups for this campaign (also after it finished sending its first emails). */
+    public function stopFollowUps(Request $request, Campaign $campaign): RedirectResponse
+    {
+        $this->own($request, $campaign);
+
+        $stopped = $campaign->recipients()->whereNotNull('next_follow_up_at')
+            ->update(['next_follow_up_at' => null, 'follow_up_stopped' => 'stopped', 'updated_at' => now()]);
+        Activity::record($request->user(), 'campaign.follow-ups-stopped', "Stopped the follow-ups of campaign \"{$campaign->name}\"");
+
+        return back()->with('success', $stopped > 0
+            ? 'Follow-ups stopped: no more follow-ups go out for this campaign.'
+            : 'There were no follow-ups waiting.');
+    }
+
+    /**
+     * The follow-ups chosen in the form, in order (rows without a template are left out).
+     *
+     * @param  array<int|string, array{template_id?: mixed, wait_days?: mixed}>  $rows
+     * @return list<array{email_template_id: int, wait_days: int, body: string}>
+     */
+    private function followUps(User $user, array $rows): array
+    {
+        $rows = array_values(array_filter($rows, fn ($row) => is_array($row) && filled($row['template_id'] ?? null)));
+
+        if (count($rows) > CampaignFollowUp::MAX) {
+            throw ValidationException::withMessages(['follow_ups' => 'A campaign can have at most '.CampaignFollowUp::MAX.' follow-ups.']);
+        }
+
+        $templates = $user->emailTemplates()->whereIn('id', array_column($rows, 'template_id'))->get()->keyBy('id');
+
+        return array_map(function (array $row, int $i) use ($templates) {
+            if (blank($row['wait_days'] ?? null)) {
+                throw ValidationException::withMessages(["follow_ups.{$i}.wait_days" => 'Enter after how many days follow-up '.($i + 1).' goes out.']);
+            }
+
+            return [
+                'email_template_id' => (int) $row['template_id'],
+                'wait_days' => (int) $row['wait_days'],
+                'body' => $templates[(int) $row['template_id']]->body,
+            ];
+        }, $rows, array_keys($rows));
+    }
+
+    /**
+     * For the report: per follow-up, how many went out and how many are waiting.
+     *
+     * @return array{sent: array<int, int>, waiting: int, next: ?Carbon, stopped: array<string, int>}
+     */
+    private function followUpStats(Campaign $campaign): array
+    {
+        if ($campaign->followUps->isEmpty()) {
+            return ['sent' => [], 'waiting' => 0, 'next' => null, 'stopped' => []];
+        }
+
+        $sent = [];
+        foreach ($campaign->followUps as $followUp) {
+            $sent[$followUp->position] = $campaign->recipients()->where('follow_ups_sent', '>=', $followUp->position)->count();
+        }
+
+        $waiting = $campaign->recipients()->whereNotNull('next_follow_up_at');
+
+        return [
+            'sent' => $sent,
+            'waiting' => (clone $waiting)->count(),
+            'next' => (clone $waiting)->min('next_follow_up_at') !== null ? Carbon::parse((clone $waiting)->min('next_follow_up_at')) : null,
+            'stopped' => $campaign->recipients()->whereNotNull('follow_up_stopped')
+                ->selectRaw('follow_up_stopped, count(*) as total')->groupBy('follow_up_stopped')
+                ->pluck('total', 'follow_up_stopped')->map(fn ($n) => (int) $n)->all(),
+        ];
     }
 
     /** Another user's campaign does not exist for this user. */

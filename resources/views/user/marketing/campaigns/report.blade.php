@@ -108,6 +108,48 @@
         </div>
     </div>
 
+    @if ($campaign->followUps->isNotEmpty())
+        <div class="card mb-3">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <span class="fw-semibold"><i class="bi bi-arrow-repeat me-1"></i> Follow-ups</span>
+                <span class="small text-body-secondary">to contacts who have not replied, in the same conversation</span>
+                @if ($followUpStats['waiting'] > 0)
+                    <form method="POST" action="{{ route('marketing.campaigns.stop-follow-ups', $campaign) }}" class="ms-auto"
+                          data-confirm="Stop the follow-ups of this campaign? The {{ $followUpStats['waiting'] }} follow-ups still waiting will not be sent. This cannot be undone.">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-stop-fill me-1"></i> Stop follow-ups</button>
+                    </form>
+                @endif
+            </div>
+            <div class="card-body">
+                <div class="row g-2">
+                    @foreach ($campaign->followUps as $followUp)
+                        <div class="col-md-6 col-xl-4">
+                            <div class="border rounded p-2 h-100 small">
+                                <div class="fw-semibold">Follow-up {{ $followUp->position }}</div>
+                                <div class="text-body-secondary text-break">{{ $followUp->template?->name ?? 'Template deleted (its text was kept)' }}</div>
+                                <div class="text-body-secondary">{{ $followUp->wait_days }} {{ \Illuminate\Support\Str::plural('day', $followUp->wait_days) }} after the email before</div>
+                                <div class="mt-1"><strong>{{ $followUpStats['sent'][$followUp->position] ?? 0 }}</strong> sent</div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="small text-body-secondary mt-2">
+                    @if ($followUpStats['waiting'] > 0)
+                        <strong class="text-body">{{ $followUpStats['waiting'] }}</strong> {{ \Illuminate\Support\Str::plural('contact', $followUpStats['waiting']) }} waiting for a follow-up{{ $followUpStats['next'] ? ', the next one about '.$user->localTime($followUpStats['next'])->format('d M, H:i') : '' }}.
+                        @unless ($campaign->followUpsRun()) <span class="text-warning-emphasis">Paused with the campaign.</span> @endunless
+                    @else
+                        No follow-ups waiting.
+                    @endif
+                    @foreach ($followUpStats['stopped'] as $reason => $n)
+                        · {{ \App\Models\CampaignRecipient::FOLLOW_UP_STOPS[$reason] ?? $reason }}: {{ $n }}
+                    @endforeach
+                    · Each follow-up counts toward your daily sending limit.
+                </div>
+            </div>
+        </div>
+    @endif
+
     <div class="row g-3 mb-4">
         @foreach ($tiles as [$key, $label, $icon, $color, $value, $sub])
             <div class="col-6 col-md-4 col-xxl-2">
@@ -182,6 +224,17 @@
                                     <div class="small text-body-secondary text-break mt-1">“{{ $r->reply_subject }}”</div>
                                 @elseif ($r->error)
                                     <div @class(['small text-break mt-1', 'text-danger' => $r->status === 'failed', 'text-body-secondary' => $r->status !== 'failed'])>{{ $r->error }}</div>
+                                @endif
+                                @if ($campaign->followUps->isNotEmpty() && ($r->follow_ups_sent > 0 || $r->next_follow_up_at || $r->follow_up_stopped))
+                                    <div class="small text-body-secondary mt-1">
+                                        <i class="bi bi-arrow-repeat"></i>
+                                        {{ $r->follow_ups_sent }} of {{ $campaign->followUps->count() }} follow-ups sent
+                                        @if ($r->next_follow_up_at)
+                                            · next {{ $user->localTime($r->next_follow_up_at)->format('d M') }}
+                                        @elseif ($r->follow_up_stopped && $r->follow_up_stopped !== $r->status)
+                                            · ended: {{ \App\Models\CampaignRecipient::FOLLOW_UP_STOPS[$r->follow_up_stopped] ?? $r->follow_up_stopped }}
+                                        @endif
+                                    </div>
                                 @endif
                             </td>
                             <td class="small text-body-secondary text-nowrap">

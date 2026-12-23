@@ -74,7 +74,7 @@ class CampaignTracker
                         $recipient->update([
                             'status' => 'failed',
                             'error' => Str::limit('Not delivered: '.($log->smtp_response ?: 'the receiving server refused it.'), 290),
-                        ]);
+                        ] + self::endFollowUps($recipient, 'failed'));
                         $stats['failed']++;
                     }
                 }
@@ -89,7 +89,7 @@ class CampaignTracker
         $since = now()->subDays(self::DAYS);
         $found = 0;
 
-        $sent = CampaignRecipient::query()->whereIn('status', ['sent', 'delivered'])->where('sent_at', '>=', $since);
+        $sent = CampaignRecipient::query()->whereIn('status', ['sent', 'delivered'])->where(fn ($q) => $this->recent($q, $since));
         $accountIds = (clone $sent)->whereNotNull('email_account_id')->distinct()->pluck('email_account_id')
             // Emails without their mailbox noted (sent before it was): the campaign's mailbox.
             ->merge(Campaign::query()->whereNotNull('email_account_id')
@@ -115,14 +115,20 @@ class CampaignTracker
                 ->orWhere(fn ($old) => $old->whereNull('email_account_id')
                     ->whereIn('campaign_id', Campaign::where('email_account_id', $account->id)->select('id'))))
             ->whereIn('status', ['sent', 'delivered'])
-            ->where('sent_at', '>=', $since)
+            ->where(fn ($q) => $this->recent($q, $since))
             ->get();
 
         if ($waiting->isEmpty() || ! $account->is_active) {
             return 0;
         }
 
-        $byMessageId = $waiting->filter(fn ($r) => $r->message_id)->keyBy(fn ($r) => strtolower($r->message_id));
+        // Every email of the conversation counts: the first one and its follow-ups.
+        $byMessageId = collect();
+        foreach ($waiting as $r) {
+            foreach ($r->threadMessageIds() as $id) {
+                $byMessageId->put(strtolower($id), $r);
+            }
+        }
         $byEmail = $waiting->groupBy('email');
         $from = $waiting->min('sent_at')->copy()->subDay();
 
@@ -165,10 +171,30 @@ class CampaignTracker
                 'reply_uid' => $mail['uid'],
                 'reply_subject' => Str::limit($mail['subject'], 195, ''),
                 'error' => null,
-            ]);
+            ] + self::endFollowUps($recipient, 'replied'));
             $found++;
         }
 
         return $found;
+    }
+
+    /**
+     * Emails sent in the last days: the first email, or a follow-up.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<CampaignRecipient>  $query
+     */
+    private function recent($query, Carbon $since): void
+    {
+        $query->where('sent_at', '>=', $since)->orWhere('last_follow_up_at', '>=', $since);
+    }
+
+    /**
+     * No more follow-ups for this recipient (when some were still to come).
+     *
+     * @return array<string, mixed>
+     */
+    private static function endFollowUps(CampaignRecipient $recipient, string $reason): array
+    {
+        return $recipient->next_follow_up_at !== null ? ['next_follow_up_at' => null, 'follow_up_stopped' => $reason] : [];
     }
 }

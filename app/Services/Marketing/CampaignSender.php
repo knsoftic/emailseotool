@@ -3,6 +3,7 @@
 namespace App\Services\Marketing;
 
 use App\Models\Campaign;
+use App\Models\CampaignFollowUp;
 use App\Models\CampaignRecipient;
 use App\Models\EmailAccount;
 use App\Models\EmailTemplate;
@@ -91,7 +92,7 @@ class CampaignSender
     public function sendDue(Campaign $campaign): array
     {
         $done = ['sent' => 0, 'failed' => 0];
-        $campaign->loadMissing('user');
+        $campaign->loadMissing('user', 'followUps');
         $user = $campaign->user;
         $accounts = $campaign->sendingAccounts()->filter(fn (EmailAccount $a) => $a->user_id === $user->id)->values();
 
@@ -233,8 +234,28 @@ class CampaignSender
      */
     public function compose(Campaign $campaign, CampaignRecipient $recipient, EmailAccount $account): ComposedMail
     {
+        return $this->mail($campaign, $recipient, $account, $campaign->body);
+    }
+
+    /**
+     * A follow-up for one recipient: the follow-up's text under "Re:" and the
+     * first email's subject, answering the last email sent to them, so it
+     * shows in the same conversation.
+     */
+    public function composeFollowUp(Campaign $campaign, CampaignRecipient $recipient, EmailAccount $account, CampaignFollowUp $followUp): ComposedMail
+    {
+        $thread = $recipient->threadMessageIds();
+
+        return $this->mail($campaign, $recipient, $account, $followUp->body, reply: true, inReplyTo: end($thread) ?: null, references: $thread);
+    }
+
+    /**
+     * @param  list<string>  $references
+     */
+    private function mail(Campaign $campaign, CampaignRecipient $recipient, EmailAccount $account, string $body, bool $reply = false, ?string $inReplyTo = null, array $references = []): ComposedMail
+    {
         $contact = $recipient->contact;
-        $template = new EmailTemplate(['subject' => $campaign->subject, 'body' => $campaign->body]);
+        $template = new EmailTemplate(['subject' => $campaign->subject, 'body' => $body]);
         $rendered = $this->renderer->render($template, $contact, $campaign->user);
 
         $unsubscribe = route('marketing.unsubscribe', $recipient->token);
@@ -243,14 +264,20 @@ class CampaignSender
             .'<a href="'.e($unsubscribe).'" style="color:#888888;">unsubscribe here</a>.</p>';
 
         $name = trim((string) $contact?->contact_name);
+        $subject = trim(preg_replace('/\s+/', ' ', $rendered['subject']) ?? $rendered['subject']);
+        if ($reply && ! preg_match('/^re:/i', $subject)) {
+            $subject = 'Re: '.$subject;
+        }
 
         return new ComposedMail(
             from: $account,
             to: [new Address($recipient->email, $name !== '' ? Str::limit($name, 60, '') : '')],
             cc: [],
             bcc: [],
-            subject: trim(preg_replace('/\s+/', ' ', $rendered['subject']) ?? $rendered['subject']),
+            subject: $subject,
             html: $html,
+            inReplyTo: $inReplyTo,
+            references: $references,
             headers: [
                 'List-Unsubscribe' => '<'.$unsubscribe.'>',
                 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
@@ -307,12 +334,16 @@ class CampaignSender
             return 'failed';
         }
 
+        // With follow-ups, the first one is due after its wait (if no reply comes first).
+        $firstFollowUp = $campaign->followUpAt(1);
+
         $recipient->fill([
             'status' => 'sent',
             'email_account_id' => $account->id,
             'message_id' => Str::limit($result->messageId, 250, ''),
             'sent_at' => now(),
             'error' => $result->warning !== null ? Str::limit($result->warning, 290) : null,
+            'next_follow_up_at' => $firstFollowUp !== null ? now()->addDays($firstFollowUp->wait_days) : null,
         ])->save();
 
         return 'sent';

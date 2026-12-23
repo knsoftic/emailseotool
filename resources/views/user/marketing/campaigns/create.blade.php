@@ -276,9 +276,36 @@
                     </div>
                 </div>
 
-                {{-- 3. How and when --}}
+                {{-- 3. Follow-ups --}}
+                @php
+                    $followUpRows = array_values(array_filter((array) old('follow_ups', $defaults['follow_ups'] ?? []), 'is_array'));
+                @endphp
                 <div class="card mb-4">
-                    <div class="card-header fw-semibold"><span class="step-number">3</span> How and when</div>
+                    <div class="card-header fw-semibold"><span class="step-number">3</span> Follow-ups <span class="fw-normal small text-body-secondary">(optional)</span></div>
+                    <div class="card-body">
+                        <p class="small text-body-secondary mb-3">
+                            When a contact does not reply, another of your templates goes to them a few days later, in the same conversation (as an answer to your email, "Re: …").
+                            Follow-ups stop by themselves when the contact replies, the email bounces or they unsubscribe. Each one counts toward your daily limit.
+                        </p>
+                        @error('follow_ups')<div class="alert alert-danger py-2 small">{{ $message }}</div>@enderror
+                        <div id="follow-ups" data-max="{{ \App\Models\CampaignFollowUp::MAX }}">
+                            @foreach ($followUpRows as $i => $row)
+                                @include('user.marketing.campaigns._follow-up-row', ['index' => $i, 'row' => $row])
+                            @endforeach
+                        </div>
+                        <template id="follow-up-row">
+                            @include('user.marketing.campaigns._follow-up-row', ['index' => '__INDEX__', 'row' => []])
+                        </template>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="follow-up-add" @disabled($templates->isEmpty())>
+                            <i class="bi bi-plus-lg me-1"></i> Add follow-up
+                        </button>
+                        <span class="small text-body-secondary ms-2">Up to {{ \App\Models\CampaignFollowUp::MAX }}, each after 1–{{ \App\Models\CampaignFollowUp::MAX_WAIT_DAYS }} days without a reply.</span>
+                    </div>
+                </div>
+
+                {{-- 4. How and when --}}
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold"><span class="step-number">4</span> How and when</div>
                     <div class="card-body">
                         <div class="row g-3">
                             <div class="col-md-6">
@@ -390,4 +417,5 @@
 
 @push('scripts')
     <script src="{{ \App\Support\Asset::url('js/campaign-builder.js') }}"></script>
+    <script src="{{ \App\Support\Asset::url('js/campaign-follow-ups.js') }}"></script>
 @endpush
