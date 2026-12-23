@@ -234,6 +234,18 @@ class UserController extends Controller
         return redirect()->route('admin.users.index')->with('success', "User {$user->name} and their mailboxes were deleted.");
     }
 
+    /** Role: "Account requester" may ask for new users with a mailbox (the admin approves them). */
+    public function updateRole(Request $request, User $user): RedirectResponse
+    {
+        $data = $request->validate(['role' => ['required', Rule::in(array_keys(User::ROLES))]]);
+
+        $user->forceFill(['role' => $data['role']])->save();
+
+        return back()->with('success', $user->isRequester()
+            ? "{$user->name} is now an account requester: they can ask for new users with a mailbox from their panel."
+            : "{$user->name} is an ordinary user again and can no longer ask for new accounts.");
+    }
+
     /** Suspend or activate. */
     public function toggleStatus(User $user): RedirectResponse
     {

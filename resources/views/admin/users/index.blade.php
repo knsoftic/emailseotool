@@ -59,6 +59,9 @@
                                     <x-avatar :name="$user->name" />
                                     <div class="lh-sm">
                                         <a href="{{ route('admin.users.show', $user) }}" class="fw-semibold text-body text-decoration-none">{{ $user->name }}</a>
+                                        @if ($user->isRequester())
+                                            <span class="badge text-bg-primary-subtle text-primary-emphasis ms-1" title="Can ask for new users with a mailbox"><i class="bi bi-person-plus"></i> Requester</span>
+                                        @endif
                                         <div class="small text-body-secondary">{{ '@'.$user->username }} · {{ $user->email }}</div>
                                     </div>
                                 </div>

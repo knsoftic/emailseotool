@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Auth\TwoFactorSettingsController;
 use App\Http\Controllers\UnsubscribeController;
+use App\Http\Controllers\User\AccountRequestController;
 use App\Http\Controllers\User\Auth\EmailVerificationController;
 use App\Http\Controllers\User\Auth\LoginController;
 use App\Http\Controllers\User\Auth\PasswordResetController;
@@ -84,6 +85,13 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
         ->whereNumber('emailAccount')->middleware('throttle:10,1,email-accounts.password:')->name('email-accounts.password');
 
     Route::get('/storage', StorageController::class)->name('storage');
+
+    // "Account requester" role only: ask for a new user with a mailbox; the admin approves it.
+    Route::middleware('can:request-accounts')->prefix('/account-requests')->name('account-requests.')->group(function () {
+        Route::get('/', [AccountRequestController::class, 'index'])->name('index');
+        Route::get('/create', [AccountRequestController::class, 'create'])->name('create');
+        Route::post('/', [AccountRequestController::class, 'store'])->middleware('throttle:20,1,account-requests.store:')->name('store');
+    });
 
     // Screen time reports from public/js/screen-time.js (own pages only)
     Route::post('/screen-time/{pageView}', ScreenTimeController::class)

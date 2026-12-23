@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AccountRequestController;
 use App\Http\Controllers\Admin\ActivityController;
 use App\Http\Controllers\Admin\Auth\LoginController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -50,6 +51,7 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
 
     // Users
     Route::patch('users/{user}/status', [UserController::class, 'toggleStatus'])->name('users.status');
+    Route::patch('users/{user}/role', [UserController::class, 'updateRole'])->name('users.role');
     Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
     Route::post('users/{user}/password-link', [UserController::class, 'sendPasswordLink'])->middleware('throttle:10,1,admin.users.password-link:')->name('users.password-link');
     Route::post('users/{user}/confirm-email', [UserController::class, 'confirmEmail'])->name('users.confirm-email');
@@ -76,6 +78,12 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
 
     Route::get('mail-server', [MailServerController::class, 'index'])->name('mail-server.index');
     Route::resource('domains', DomainController::class);
+
+    // New users asked for by account requesters: approve (creates user + mailbox) or reject
+    Route::get('account-requests', [AccountRequestController::class, 'index'])->name('account-requests.index');
+    Route::get('account-requests/{accountRequest}', [AccountRequestController::class, 'show'])->whereNumber('accountRequest')->name('account-requests.show');
+    Route::post('account-requests/{accountRequest}/approve', [AccountRequestController::class, 'approve'])->whereNumber('accountRequest')->name('account-requests.approve');
+    Route::post('account-requests/{accountRequest}/reject', [AccountRequestController::class, 'reject'])->whereNumber('accountRequest')->name('account-requests.reject');
 
     // Email accounts (mailboxes)
     Route::patch('email-accounts/{email_account}/toggle', [EmailAccountController::class, 'toggle'])->name('email-accounts.toggle');

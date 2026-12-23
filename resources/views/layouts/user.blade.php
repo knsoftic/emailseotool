@@ -52,6 +52,13 @@
                         <i class="bi bi-send"></i> Campaigns
                     </a>
 
+                    @if ($user->isRequester())
+                        <div class="sidebar-label">Requests</div>
+                        <a href="{{ route('account-requests.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('account-requests.*')])>
+                            <i class="bi bi-person-plus"></i> Account Requests
+                        </a>
+                    @endif
+
                     <div class="sidebar-label">Account</div>
                     <a href="{{ route('profile.edit') }}" @class(['sidebar-link', 'active' => request()->routeIs('profile.*')])>
                         <i class="bi bi-person-circle"></i> Profile &amp; Settings

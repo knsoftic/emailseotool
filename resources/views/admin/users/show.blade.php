@@ -83,6 +83,24 @@
                         </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Phone</dt>
                         <dd class="col-7">{{ $user->phone ?: '—' }}</dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Role</dt>
+                        <dd class="col-7">
+                            @if ($user->isRequester())
+                                <span class="badge text-bg-primary-subtle text-primary-emphasis"><i class="bi bi-person-plus"></i> Account requester</span>
+                                <div class="text-body-secondary">Can ask for new users with a mailbox.</div>
+                            @else
+                                User
+                            @endif
+                            <form method="POST" action="{{ route('admin.users.role', $user) }}" class="d-inline"
+                                  data-confirm="{{ $user->isRequester() ? 'Make '.$user->name.' an ordinary user? They can no longer ask for new accounts.' : 'Make '.$user->name.' an account requester? They can ask for new users with a mailbox; you approve each one.' }}">
+                                @csrf
+                                @method('PATCH')
+                                <input type="hidden" name="role" value="{{ $user->isRequester() ? \App\Models\User::ROLE_USER : \App\Models\User::ROLE_REQUESTER }}">
+                                <button type="submit" class="btn btn-link btn-sm p-0 align-baseline {{ $user->isRequester() ? '' : 'ms-1' }}">
+                                    {{ $user->isRequester() ? 'Remove role' : 'Make account requester' }}
+                                </button>
+                            </form>
+                        </dd>
                         <dt class="col-5 fw-normal text-body-secondary">Plan</dt>
                         <dd class="col-7">
                             @if ($user->plan)

@@ -26,6 +26,13 @@
                     <a href="{{ route('admin.users.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.users.*')])>
                         <i class="bi bi-people"></i> Users
                     </a>
+                    @php($pendingRequests = \App\Models\AccountRequest::pending()->count())
+                    <a href="{{ route('admin.account-requests.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.account-requests.*')])>
+                        <i class="bi bi-person-plus"></i> Account Requests
+                        @if ($pendingRequests > 0)
+                            <span class="badge rounded-pill text-bg-warning ms-auto" title="{{ $pendingRequests }} waiting for approval">{{ $pendingRequests }}</span>
+                        @endif
+                    </a>
                     <a href="{{ route('admin.plans.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.plans.*')])>
                         <i class="bi bi-box-seam"></i> Plans
                     </a>

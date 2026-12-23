@@ -25,6 +25,24 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasTwoFactor, Notifiable;
 
+    /** Ordinary user. */
+    public const ROLE_USER = 'user';
+
+    /** May also ask for new users with a mailbox (App\Models\AccountRequest); an admin approves them. */
+    public const ROLE_REQUESTER = 'requester';
+
+    public const ROLES = [
+        self::ROLE_USER => 'User',
+        self::ROLE_REQUESTER => 'Account requester',
+    ];
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'role' => self::ROLE_USER,
+    ];
+
     /**
      * @var list<string>
      */
@@ -173,6 +191,27 @@ class User extends Authenticatable implements MustVerifyEmail
     public function activityLogs(): HasMany
     {
         return $this->hasMany(ActivityLog::class);
+    }
+
+    /**
+     * New users this user asked for (requester role).
+     *
+     * @return HasMany<AccountRequest, $this>
+     */
+    public function accountRequests(): HasMany
+    {
+        return $this->hasMany(AccountRequest::class, 'requested_by');
+    }
+
+    /** May ask for new users with a mailbox. */
+    public function isRequester(): bool
+    {
+        return $this->role === self::ROLE_REQUESTER;
+    }
+
+    public function roleLabel(): string
+    {
+        return self::ROLES[$this->role] ?? self::ROLES[self::ROLE_USER];
     }
 
     /**
