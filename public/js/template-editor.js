@@ -101,7 +101,7 @@
         subject.value = subject.value.slice(0, start) + tag + subject.value.slice(end);
         subject.focus();
         subject.setSelectionRange(start + tag.length, start + tag.length);
-        dirty = true;
+        subject.dispatchEvent(new Event('input', { bubbles: true })); // unsaved change, new spam check
     };
 
     var insertInEditor = function (tag) {
@@ -127,6 +127,107 @@
             }
         });
     });
+
+    // ---------- Spam check: the chance of landing in spam, while writing ----------
+    var spam = document.querySelector('[data-spam-check]');
+    if (spam && window.fetch) {
+        var spamStatus = spam.querySelector('[data-spam-status]');
+        var spamResult = spam.querySelector('[data-spam-result]');
+        var spamTimer = null;
+        var spamRequest = 0;
+        var colors = { low: 'bg-success', medium: 'bg-warning', high: 'bg-danger' };
+        var textColors = { low: 'text-success', medium: 'text-warning-emphasis', high: 'text-danger' };
+
+        var item = function (icon, iconClass, title, detail) {
+            var li = document.createElement('li');
+            li.className = 'd-flex gap-2 mb-1';
+            var i = document.createElement('i');
+            i.className = 'bi ' + icon + ' ' + iconClass;
+            i.setAttribute('aria-hidden', 'true');
+            var div = document.createElement('div');
+            var strong = document.createElement('span');
+            strong.className = 'fw-semibold';
+            strong.textContent = title;
+            div.appendChild(strong);
+            if (detail) {
+                var small = document.createElement('div');
+                small.className = 'text-body-secondary';
+                small.textContent = detail;
+                div.appendChild(small);
+            }
+            li.appendChild(i);
+            li.appendChild(div);
+            return li;
+        };
+
+        var show = function (result) {
+            spamResult.classList.remove('d-none');
+            var chance = spam.querySelector('[data-spam-chance]');
+            chance.textContent = result.chance + '%';
+            chance.className = 'fs-3 fw-bold lh-1 ' + (textColors[result.level] || '');
+            spam.querySelector('[data-spam-label]').textContent = result.label;
+            var meter = spam.querySelector('[data-spam-meter]');
+            meter.setAttribute('aria-valuenow', result.chance);
+            var bar = meter.querySelector('.progress-bar');
+            bar.style.width = result.chance + '%';
+            bar.className = 'progress-bar ' + (colors[result.level] || '');
+
+            var issues = spam.querySelector('[data-spam-issues]');
+            var good = spam.querySelector('[data-spam-good]');
+            issues.textContent = '';
+            good.textContent = '';
+            result.issues.forEach(function (issue) {
+                issues.appendChild(item('bi-exclamation-triangle-fill', issue.points >= 10 ? 'text-danger' : 'text-warning', issue.title, issue.fix));
+            });
+            result.good.forEach(function (text) {
+                good.appendChild(item('bi-check-circle-fill', 'text-success', text, ''));
+            });
+            spamStatus.textContent = result.issues.length === 0
+                ? 'Nothing found that filters dislike.'
+                : result.issues.length + (result.issues.length === 1 ? ' thing raises' : ' things raise') + ' the chance.';
+        };
+
+        var checkSpam = function () {
+            var subjectText = subject.value.trim();
+            if (subjectText === '' && isEmpty()) {
+                spamResult.classList.add('d-none');
+                spamStatus.textContent = 'Write a subject and some text to see the chance of landing in spam.';
+                return;
+            }
+            var ticket = ++spamRequest;
+            spamStatus.textContent = 'Checking…';
+            fetch(spam.getAttribute('data-spam-url'), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+                },
+                body: JSON.stringify({ subject: subjectText, body: isEmpty() ? '' : emailHtml() })
+            }).then(function (response) {
+                if (!response.ok) {
+                    throw new Error(response.status === 429 ? 'Too many checks; it tries again in a moment.' : 'The check did not work just now.');
+                }
+                return response.json();
+            }).then(function (result) {
+                if (ticket === spamRequest) {
+                    show(result);
+                }
+            }).catch(function (error) {
+                if (ticket === spamRequest) {
+                    spamStatus.textContent = error.message || 'The check did not work just now.';
+                }
+            });
+        };
+
+        var later = function () {
+            clearTimeout(spamTimer);
+            spamTimer = setTimeout(checkSpam, 900);
+        };
+        quill.on('text-change', later);
+        subject.addEventListener('input', later);
+        checkSpam();
+    }
 
     // ---------- Saving ----------
     var dirty = false;

@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\EmailAccount;
 use App\Models\EmailTemplate;
 use App\Models\User;
+use App\Services\Marketing\SpamChecker;
 use App\Services\Marketing\TemplatePreview;
 use App\Services\Marketing\TemplateRenderer;
 use App\Services\Marketing\TestEmail;
@@ -162,6 +163,20 @@ class EmailTemplateController extends Controller
     /**
      * @return array{name: string, subject: string, body: string}
      */
+    /**
+     * The chance that an email with this subject and text lands in spam, with
+     * what raises it (checked live while the template is written).
+     */
+    public function spamCheck(Request $request, SpamChecker $checker): JsonResponse
+    {
+        $data = $request->validate([
+            'subject' => ['nullable', 'string', 'max:200'],
+            'body' => ['nullable', 'string', 'max:'.self::MAX_BODY],
+        ]);
+
+        return response()->json($checker->check((string) ($data['subject'] ?? ''), (string) ($data['body'] ?? '')));
+    }
+
     private function validated(Request $request, HtmlCleaner $cleaner, ?EmailTemplate $template = null): array
     {
         $data = $request->validate([

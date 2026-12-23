@@ -70,6 +70,29 @@
                 <div class="form-text">Placeholders are replaced for each contact, e.g. <code>Hi @{{name}},</code> becomes "Hi Alex,".</div>
             @enderror
         </div>
+
+        <div class="col-12">
+            <div class="border rounded p-3" data-spam-check data-spam-url="{{ route('marketing.templates.spam-check') }}">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="fw-semibold"><i class="bi bi-shield-check me-1"></i> Spam check</span>
+                    <x-help text="Looks at the subject and the text the way spam filters do, while you write. Only the content is checked: where an email lands also depends on the sending domain (SPF, DKIM, DMARC), its reputation and how many you send." />
+                    <span class="ms-auto small text-body-secondary" data-spam-status aria-live="polite">Write a subject and some text to see the chance of landing in spam.</span>
+                </div>
+                <div class="d-none" data-spam-result>
+                    <div class="d-flex align-items-center gap-3 mb-2">
+                        <div class="fs-3 fw-bold lh-1" data-spam-chance>–</div>
+                        <div class="flex-grow-1">
+                            <div class="small fw-semibold mb-1" data-spam-label></div>
+                            <div class="progress" style="height: 8px" role="progressbar" aria-label="Chance of landing in spam" aria-valuemin="0" aria-valuemax="100" data-spam-meter>
+                                <div class="progress-bar" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <ul class="list-unstyled small mb-2" data-spam-issues></ul>
+                    <ul class="list-unstyled small mb-0 text-success-emphasis" data-spam-good></ul>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="d-flex flex-wrap gap-2 mt-4">

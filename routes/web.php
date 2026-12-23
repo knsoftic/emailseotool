@@ -148,6 +148,8 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
         Route::get('/templates', [EmailTemplateController::class, 'index'])->name('templates.index');
         Route::get('/templates/create', [EmailTemplateController::class, 'create'])->name('templates.create');
         Route::post('/templates', [EmailTemplateController::class, 'store'])->name('templates.store');
+        Route::post('/templates/spam-check', [EmailTemplateController::class, 'spamCheck'])
+            ->middleware('throttle:60,1,templates.spam:')->name('templates.spam-check');
         Route::get('/templates/{template}/edit', [EmailTemplateController::class, 'edit'])->whereNumber('template')->name('templates.edit');
         Route::put('/templates/{template}', [EmailTemplateController::class, 'update'])->whereNumber('template')->name('templates.update');
         Route::delete('/templates/{template}', [EmailTemplateController::class, 'destroy'])->whereNumber('template')->name('templates.destroy');
