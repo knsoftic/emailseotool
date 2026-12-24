@@ -58,7 +58,7 @@ class MyUsersController extends Controller
 
         return view('user.my-users.mailbox', [
             'member' => $member->loadCount('emailAccounts'),
-            'domains' => Domain::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'domains' => $request->user()->requestableDomains()->get(['id', 'name']),
         ]);
     }
 
@@ -73,11 +73,11 @@ class MyUsersController extends Controller
         ]);
 
         $data = $request->validate([
-            'domain_id' => ['required', 'integer', Rule::exists('domains', 'id')->where('is_active', true)],
+            'domain_id' => ['required', 'integer', Rule::in($me->requestableDomains()->pluck('id')->all())],
             'local_part' => ['required', 'string', 'max:64', 'regex:'.self::LOCAL_PART_REGEX],
             'note' => ['nullable', 'string', 'max:500'],
         ], [
-            'domain_id.exists' => 'Choose an active domain.',
+            'domain_id.in' => 'Choose one of the domains you may use.',
             'local_part.regex' => 'Use letters, digits, dots, hyphens or underscores (e.g. usman or sales.team).',
         ]);
 

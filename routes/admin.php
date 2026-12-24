@@ -55,6 +55,7 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
     Route::patch('users/{user}/status', [UserController::class, 'toggleStatus'])->name('users.status');
     Route::patch('users/{user}/role', [UserController::class, 'updateRole'])->name('users.role');
     Route::patch('users/{user}/requester', [UserController::class, 'updateRequester'])->name('users.requester');
+    Route::put('users/{user}/requester-domains', [UserController::class, 'updateRequesterDomains'])->name('users.requester-domains');
     Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
     Route::post('users/{user}/password-link', [UserController::class, 'sendPasswordLink'])->middleware('throttle:10,1,admin.users.password-link:')->name('users.password-link');
     Route::post('users/{user}/confirm-email', [UserController::class, 'confirmEmail'])->name('users.confirm-email');

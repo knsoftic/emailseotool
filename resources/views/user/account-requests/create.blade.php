@@ -22,7 +22,7 @@
         <div class="card" style="max-width: 820px">
             <div class="empty-state">
                 <i class="bi bi-globe2"></i>
-                There is no active domain for mailboxes yet. Ask the administrator to add one.
+                There is no domain you may ask for mailboxes on yet. Ask the administrator.
             </div>
         </div>
     @else

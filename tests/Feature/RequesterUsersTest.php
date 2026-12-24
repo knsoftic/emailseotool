@@ -222,9 +222,48 @@ class RequesterUsersTest extends TestCase
         $this->assertNull($this->member->fresh()->requester_id);
     }
 
-    public function test_users_cannot_move_users_between_requesters(): void
+    public function test_admin_limits_the_domains_a_requester_may_use(): void
+    {
+        $other = Domain::factory()->create(['name' => 'second.com']);
+        $off = Domain::factory()->create(['name' => 'off.com', 'is_active' => false]);
+
+        // By default: every active domain.
+        $this->actingAs($this->requester)->get(route('account-requests.create'))->assertSee('hunario.com')->assertSee('second.com')->assertDontSee('off.com');
+
+        $this->actingAs($this->admin, 'admin')->get(route('admin.users.show', $this->requester))->assertSee('may ask for mailboxes on')->assertSee('off.com');
+        $this->actingAs($this->admin, 'admin')->get(route('admin.users.show', $this->member))->assertDontSee('may ask for mailboxes on');
+
+        $this->actingAs($this->admin, 'admin')->put(route('admin.users.requester-domains', $this->requester), ['scope' => 'some', 'domain_ids' => [$other->id, $off->id]])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'only on off.com, second.com'));
+        $this->assertFalse($this->requester->refresh()->requester_all_domains);
+        $this->flushSession(); // the flashed message names the domains too
+
+        // Only the ticked, active domains are offered and accepted.
+        $this->actingAs($this->requester)->get(route('my-users.mailbox.create', $this->member))->assertSee('second.com')->assertDontSee('>hunario.com<', false)->assertDontSee('off.com');
+        $this->actingAs($this->requester)->post(route('my-users.mailbox.store', $this->member), ['domain_id' => $this->domain->id, 'local_part' => 'blocked'])
+            ->assertSessionHasErrors(['domain_id' => 'Choose one of the domains you may use.']);
+        $this->actingAs($this->requester)->post(route('my-users.mailbox.store', $this->member), ['domain_id' => $off->id, 'local_part' => 'blocked'])
+            ->assertSessionHasErrors('domain_id');
+        $this->actingAs($this->requester)->post(route('account-requests.store'), [
+            'name' => 'Bilal Ahmad', 'username' => 'bilal', 'email' => 'bilal@example.org', 'domain_id' => $this->domain->id, 'local_part' => 'bilal',
+        ])->assertSessionHasErrors('domain_id');
+        $this->actingAs($this->requester)->post(route('my-users.mailbox.store', $this->member), ['domain_id' => $other->id, 'local_part' => 'allowed'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['allowed@second.com'], AccountRequest::pluck('mailbox')->all());
+
+        // "Only these" needs at least one domain; "All domains" opens them all again.
+        $this->actingAs($this->admin, 'admin')->put(route('admin.users.requester-domains', $this->requester), ['scope' => 'some'])->assertSessionHasErrors('domain_ids');
+        $this->actingAs($this->admin, 'admin')->put(route('admin.users.requester-domains', $this->requester), ['scope' => 'all', 'domain_ids' => [$other->id]])->assertSessionHas('success');
+        $this->assertTrue($this->requester->refresh()->requester_all_domains);
+        $this->assertSame(0, $this->requester->requesterDomains()->count());
+        $this->actingAs($this->requester)->get(route('account-requests.create'))->assertSee('hunario.com')->assertSee('second.com');
+    }
+
+    public function test_users_cannot_move_users_or_change_their_domains(): void
     {
         $this->actingAs($this->requester)->patch(route('admin.users.requester', $this->member), ['requester_id' => ''])->assertRedirect(route('admin.login'));
+        $this->actingAs($this->requester)->put(route('admin.users.requester-domains', $this->requester), ['scope' => 'some', 'domain_ids' => [$this->domain->id]])->assertRedirect(route('admin.login'));
+        $this->assertTrue($this->requester->fresh()->requester_all_domains);
 
         $this->assertSame($this->requester->id, $this->member->fresh()->requester_id);
     }

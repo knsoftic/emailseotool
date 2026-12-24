@@ -210,6 +210,52 @@
         </div>
     </div>
 
+    @if ($user->isRequester())
+        @php($domainScope = old('scope', $user->requester_all_domains ? 'all' : 'some'))
+        @php($tickedDomains = array_map('intval', (array) old('domain_ids', $allowedDomainIds)))
+        <div class="card mb-3" id="requester-domains">
+            <div class="card-header fw-semibold"><i class="bi bi-globe2 me-1"></i> Domains {{ $user->name }} may ask for mailboxes on</div>
+            <div class="card-body">
+                <form method="POST" action="{{ route('admin.users.requester-domains', $user) }}">
+                    @csrf
+                    @method('PUT')
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="scope" value="all" id="domains-all" @checked($domainScope === 'all')>
+                        <label class="form-check-label" for="domains-all">All domains <span class="small text-body-secondary">(also ones you add later)</span></label>
+                    </div>
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="radio" name="scope" value="some" id="domains-some" @checked($domainScope === 'some')>
+                        <label class="form-check-label" for="domains-some">Only the domains ticked below</label>
+                    </div>
+
+                    @if ($domains->isEmpty())
+                        <p class="small text-body-secondary mt-2 mb-0">No domains yet. <a href="{{ route('admin.domains.index') }}">Add a domain</a> first.</p>
+                    @else
+                        <div class="tick-list mt-2" style="max-width: 820px">
+                            @foreach ($domains as $domain)
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="domain_ids[]" value="{{ $domain->id }}" id="requester-domain-{{ $domain->id }}"
+                                           data-picks="domains-some" @checked(in_array($domain->id, $tickedDomains, true))>
+                                    <label class="form-check-label text-break" for="requester-domain-{{ $domain->id }}">
+                                        {{ $domain->name }}
+                                        @unless ($domain->is_active)
+                                            <span class="badge text-bg-secondary ms-1" title="Not active: no mailboxes can be asked for on it now">Off</span>
+                                        @endunless
+                                    </label>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                    @if ($errors->has('scope') || $errors->has('domain_ids') || $errors->has('domain_ids.*'))
+                        <div class="text-danger small mt-1">{{ $errors->first('scope') ?: ($errors->first('domain_ids') ?: $errors->first('domain_ids.*')) }}</div>
+                    @endif
+                    <div class="form-text">Used for new-user requests and for mailbox requests for their users: their forms offer only these domains.</div>
+                    <button type="submit" class="btn btn-sm btn-primary mt-3"><i class="bi bi-check2 me-1"></i> Save domains</button>
+                </form>
+            </div>
+        </div>
+    @endif
+
     <div class="row g-3 mb-3">
         <div class="col-lg-4">
             <div class="card h-100">

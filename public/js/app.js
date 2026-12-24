@@ -212,3 +212,15 @@ document.addEventListener('click', function (event) {
     boxes.forEach(function (input) { input.checked = tick; });
     button.textContent = tick ? 'Untick all' : 'Tick all';
 });
+
+// data-picks="<id>": ticking this box also picks that radio (e.g. "Only these domains").
+document.addEventListener('change', function (event) {
+    var input = event.target;
+    if (!input.matches || !input.matches('[data-picks]') || !input.checked) {
+        return;
+    }
+    var radio = document.getElementById(input.getAttribute('data-picks'));
+    if (radio) {
+        radio.checked = true;
+    }
+});

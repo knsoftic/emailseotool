@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Domain;
 use App\Models\Plan;
 use App\Models\User;
 use App\Notifications\PasswordChanged;
@@ -164,6 +165,8 @@ class UserController extends Controller
             'plans' => $this->plans(),
             'requesters' => User::query()->where('role', User::ROLE_REQUESTER)->whereKeyNot($user->id)->orderBy('name')->get(['id', 'name', 'email']),
             'members' => $user->requestedUsers()->orderBy('name')->get(['id', 'name', 'email']),
+            'domains' => Domain::query()->orderBy('name')->get(['id', 'name', 'is_active']),
+            'allowedDomainIds' => $user->requesterDomains()->pluck('domains.id')->all(),
         ]);
     }
 
@@ -278,6 +281,36 @@ class UserController extends Controller
         return back()->with('success', $new
             ? "{$user->name} now belongs to {$new->name}".($old ? " (moved from {$old->name})" : '').". {$new->name} sees them under My Users."
             : "{$user->name} no longer belongs to {$old?->name}.");
+    }
+
+    /**
+     * The domains an account requester may ask for mailboxes on: all of
+     * them (also ones added later) or only the ticked ones.
+     */
+    public function updateRequesterDomains(Request $request, User $user): RedirectResponse
+    {
+        $data = $request->validate([
+            'scope' => ['required', Rule::in(['all', 'some'])],
+            'domain_ids' => ['nullable', 'array', 'required_if:scope,some'],
+            'domain_ids.*' => ['integer', 'distinct', 'exists:domains,id'],
+        ], [
+            'domain_ids.required_if' => 'Tick at least one domain, or choose "All domains".',
+            'domain_ids.*.exists' => 'One of the ticked domains no longer exists.',
+        ]);
+
+        $all = $data['scope'] === 'all';
+        $ids = $all ? [] : array_map('intval', $data['domain_ids']);
+
+        DB::transaction(function () use ($user, $all, $ids) {
+            $user->forceFill(['requester_all_domains' => $all])->save();
+            $user->requesterDomains()->sync($ids);
+        });
+
+        $names = Domain::whereKey($ids)->orderBy('name')->pluck('name')->implode(', ');
+
+        return redirect()->to(route('admin.users.show', $user).'#requester-domains')->with('success', $all
+            ? "{$user->name} may ask for mailboxes on all domains, also ones you add later."
+            : "{$user->name} may ask for mailboxes only on {$names}.");
     }
 
     /** Beta tester: sees the features that are still in beta (Admin > Beta Features). */

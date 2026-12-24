@@ -9,12 +9,15 @@ use App\Support\SystemMail;
 use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Platform customer (e.g. "Usman"). Created by an admin, logs in to the user panel
@@ -41,6 +44,7 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     protected $attributes = [
         'role' => self::ROLE_USER,
+        'requester_all_domains' => true,
     ];
 
     /**
@@ -82,6 +86,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'is_active' => 'boolean',
             'requester_id' => 'integer',
+            'requester_all_domains' => 'boolean',
             'plan_id' => 'integer',
             'storage_limit_mb' => 'integer',
             'daily_send_limit' => 'integer',
@@ -213,6 +218,32 @@ class User extends Authenticatable implements MustVerifyEmail
     public function requester(): BelongsTo
     {
         return $this->belongsTo(User::class, 'requester_id');
+    }
+
+    /**
+     * The only domains this requester may ask for mailboxes on, when
+     * requester_all_domains is off (the admin ticks them).
+     *
+     * @return BelongsToMany<Domain, $this>
+     */
+    public function requesterDomains(): BelongsToMany
+    {
+        return $this->belongsToMany(Domain::class, 'domain_requester')->orderBy('name');
+    }
+
+    /**
+     * Active domains this requester may ask for mailboxes on (new users and
+     * more mailboxes for their users).
+     *
+     * @return Builder<Domain>
+     */
+    public function requestableDomains(): Builder
+    {
+        return Domain::query()
+            ->where('is_active', true)
+            ->when(! $this->requester_all_domains, fn ($query) => $query->whereIn('domains.id',
+                DB::table('domain_requester')->where('user_id', $this->id)->select('domain_id')))
+            ->orderBy('name');
     }
 
     /**
