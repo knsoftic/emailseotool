@@ -37,6 +37,7 @@ class EmailTemplateController extends Controller
     public function index(Request $request): View
     {
         $templates = $request->user()->emailTemplates()
+            ->with('sharedBy:id,name')
             ->orderBy('name')
             ->paginate(20)
             ->withQueryString();

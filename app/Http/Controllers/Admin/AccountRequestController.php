@@ -38,7 +38,7 @@ class AccountRequestController extends Controller
 
     public function show(AccountRequest $accountRequest, AccountRequestReviewer $reviewer): View
     {
-        $accountRequest->load(['requester', 'domain', 'reviewer', 'createdUser']);
+        $accountRequest->load(['requester', 'domain', 'reviewer', 'createdUser' => fn ($query) => $query->withCount('emailAccounts'), 'emailAccount']);
 
         return view('admin.account-requests.show', [
             'accountRequest' => $accountRequest,
@@ -50,6 +50,10 @@ class AccountRequestController extends Controller
 
     public function approve(Request $request, AccountRequest $accountRequest, AccountRequestReviewer $reviewer): RedirectResponse
     {
+        if ($accountRequest->isForMailbox()) {
+            return $this->approveMailbox($request, $accountRequest, $reviewer);
+        }
+
         $request->validate(['plan_id' => ['nullable', 'integer', 'exists:plans,id']], ['plan_id.exists' => 'This plan no longer exists.']);
         $plan = $request->filled('plan_id') ? Plan::find($request->integer('plan_id')) : null;
 
@@ -71,6 +75,27 @@ class AccountRequestController extends Controller
             $redirect->with('warning', 'An email with the login details could not be sent (details in storage/logs/laravel.log). Give these passwords to the user yourself.')
                 ->with('request_passwords', [
                     ['for' => $user->email, 'kind' => 'Login password', 'password' => $result['login_password']],
+                    ['for' => $result['account']->email, 'kind' => 'Mailbox password', 'password' => $result['mailbox_password']],
+                ]);
+        }
+
+        return $redirect;
+    }
+
+    /** One more mailbox for one of the requester's users; its password goes to that user only. */
+    private function approveMailbox(Request $request, AccountRequest $accountRequest, AccountRequestReviewer $reviewer): RedirectResponse
+    {
+        $result = $reviewer->approveMailbox($accountRequest, $request->user('admin'));
+        $user = $result['user'];
+
+        $redirect = redirect()->route('admin.account-requests.show', $accountRequest)
+            ->with('success', "Approved. The mailbox {$result['account']->email} was added to {$user->name}."
+                .($result['sent_to_user'] ? " Its password was emailed to {$user->email}." : ''));
+
+        if (! $result['sent_to_user']) {
+            // Shown once so the admin can hand it over; stored only as a hash.
+            $redirect->with('warning', 'The email with the mailbox password could not be sent (details in storage/logs/laravel.log). Give this password to the user yourself.')
+                ->with('request_passwords', [
                     ['for' => $result['account']->email, 'kind' => 'Mailbox password', 'password' => $result['mailbox_password']],
                 ]);
         }

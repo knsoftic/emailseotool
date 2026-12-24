@@ -67,6 +67,9 @@
 
                     @if ($user->isRequester())
                         <div class="sidebar-label">Requests</div>
+                        <a href="{{ route('my-users.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('my-users.*')])>
+                            <i class="bi bi-people"></i> My Users
+                        </a>
                         <a href="{{ route('account-requests.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('account-requests.*')])>
                             <i class="bi bi-person-plus"></i> Account Requests
                         </a>

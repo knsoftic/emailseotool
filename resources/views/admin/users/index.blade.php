@@ -13,9 +13,20 @@
         </a>
     </div>
 
+    @if ($requester)
+        <div class="alert alert-info d-flex flex-wrap align-items-center gap-2">
+            <i class="bi bi-people"></i>
+            <div class="me-auto">Showing the users who belong to <a href="{{ route('admin.users.show', $requester) }}" class="alert-link">{{ $requester->name }}</a>.</div>
+            <a href="{{ route('admin.users.index') }}" class="btn btn-sm btn-outline-secondary">Show all users</a>
+        </div>
+    @endif
+
     <div class="card">
         <div class="card-body border-bottom">
             <form method="GET" action="{{ route('admin.users.index') }}" class="row g-2 align-items-center">
+                @if ($requester)
+                    <input type="hidden" name="requester" value="{{ $requester->id }}">
+                @endif
                 <div class="col-md-6 col-lg-5">
                     <div class="input-group">
                         <span class="input-group-text"><i class="bi bi-search"></i></span>
@@ -33,7 +44,7 @@
                 <div class="col-auto">
                     <button type="submit" class="btn btn-outline-secondary">Filter</button>
                     @if ($search || $status)
-                        <a href="{{ route('admin.users.index') }}" class="btn btn-link text-body-secondary">Clear</a>
+                        <a href="{{ route('admin.users.index', array_filter(['requester' => $requester?->id])) }}" class="btn btn-link text-body-secondary">Clear</a>
                     @endif
                 </div>
             </form>
@@ -106,7 +117,7 @@
                             <td colspan="6">
                                 <div class="empty-state">
                                     <i class="bi bi-people"></i>
-                                    {{ $search || $status ? 'No users match this filter.' : 'No users yet.' }}
+                                    {{ $search || $status || $requester ? 'No users match this filter.' : 'No users yet.' }}
                                 </div>
                             </td>
                         </tr>

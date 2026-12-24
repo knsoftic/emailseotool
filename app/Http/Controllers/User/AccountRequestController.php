@@ -24,9 +24,6 @@ class AccountRequestController extends Controller
     /** Local part of the mailbox, as in the admin panel. */
     private const LOCAL_PART_REGEX = '/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/';
 
-    /** Most requests one requester may have waiting at a time. */
-    private const MAX_PENDING = 20;
-
     public function index(Request $request): View
     {
         $requests = $request->user()->accountRequests()
@@ -84,8 +81,8 @@ class AccountRequestController extends Controller
             throw ValidationException::withMessages(['local_part' => "{$mailbox} is taken or already requested."]);
         }
 
-        if ($request->user()->accountRequests()->pending()->count() >= self::MAX_PENDING) {
-            throw ValidationException::withMessages(['name' => 'You already have '.self::MAX_PENDING.' requests waiting. Wait until the administrator reviews them.']);
+        if ($request->user()->accountRequests()->pending()->count() >= AccountRequest::MAX_PENDING) {
+            throw ValidationException::withMessages(['name' => 'You already have '.AccountRequest::MAX_PENDING.' requests waiting. Wait until the administrator reviews them.']);
         }
 
         $request->user()->accountRequests()->create([

@@ -29,6 +29,9 @@
                         <tr>
                             <td class="fw-semibold">
                                 <a href="{{ route('marketing.templates.edit', $template) }}" class="text-decoration-none">{{ $template->name }}</a>
+                                @if ($template->sharedBy)
+                                    <div class="small fw-normal text-body-secondary"><i class="bi bi-share"></i> Shared by {{ $template->sharedBy->name }}</div>
+                                @endif
                             </td>
                             <td class="text-body-secondary text-break">{{ $template->subject }}</td>
                             <td class="text-nowrap small text-body-secondary">

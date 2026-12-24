@@ -3,10 +3,14 @@
 @section('title', 'Account Request')
 
 @section('content')
+    @php
+        $forMailbox = $accountRequest->isForMailbox();
+        $target = $accountRequest->createdUser;
+    @endphp
     <div class="page-header">
         <div>
-            <h1 class="d-flex flex-wrap align-items-center gap-2">{{ $accountRequest->name }} @include('partials.account-request-status', ['status' => $accountRequest->status])</h1>
-            <p>Account request #{{ $accountRequest->id }}, sent {{ \App\Support\Format::local($accountRequest->created_at)->format('d M Y, H:i') }}</p>
+            <h1 class="d-flex flex-wrap align-items-center gap-2">{{ $forMailbox ? 'Mailbox for '.$accountRequest->name : $accountRequest->name }} @include('partials.account-request-status', ['status' => $accountRequest->status])</h1>
+            <p>{{ $forMailbox ? 'Mailbox request' : 'Account request' }} #{{ $accountRequest->id }}, sent {{ \App\Support\Format::local($accountRequest->created_at)->format('d M Y, H:i') }}</p>
         </div>
         <a href="{{ route('admin.account-requests.index') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i> All requests</a>
     </div>
@@ -32,9 +36,25 @@
     <div class="row g-3">
         <div class="col-lg-7">
             <div class="card h-100">
-                <div class="card-header">Requested account</div>
+                <div class="card-header">{{ $forMailbox ? 'Requested mailbox' : 'Requested account' }}</div>
                 <div class="card-body">
                     <dl class="row small mb-0">
+                        @if ($forMailbox)
+                            <dt class="col-sm-4 fw-normal text-body-secondary">For user</dt>
+                            <dd class="col-sm-8 text-break">
+                                @if ($target)
+                                    <a href="{{ route('admin.users.show', $target) }}">{{ $target->name }}</a>
+                                    <span class="text-body-secondary">({{ $target->email }})</span>
+                                    <div class="text-body-secondary">
+                                        Has {{ $target->email_accounts_count }} {{ \Illuminate\Support\Str::plural('mailbox', $target->email_accounts_count) }}{{ $target->mailbox_limit === null ? '' : ' of '.$target->mailbox_limit.' allowed' }}
+                                    </div>
+                                @else
+                                    {{ $accountRequest->name }} <span class="text-body-secondary">(deleted user)</span>
+                                @endif
+                            </dd>
+                            <dt class="col-sm-4 fw-normal text-body-secondary">Mailbox</dt>
+                            <dd class="col-sm-8 text-break">{{ $accountRequest->mailbox }}</dd>
+                        @else
                         <dt class="col-sm-4 fw-normal text-body-secondary">Full name</dt>
                         <dd class="col-sm-8 text-break">{{ $accountRequest->name }}</dd>
                         <dt class="col-sm-4 fw-normal text-body-secondary">Username</dt>
@@ -45,6 +65,7 @@
                         <dd class="col-sm-8">{{ $accountRequest->phone ?: '—' }}</dd>
                         <dt class="col-sm-4 fw-normal text-body-secondary">Mailbox</dt>
                         <dd class="col-sm-8 text-break">{{ $accountRequest->mailbox }}</dd>
+                        @endif
                         <dt class="col-sm-4 fw-normal text-body-secondary">Note</dt>
                         <dd class="col-sm-8 text-break">{{ $accountRequest->note ?: '—' }}</dd>
                         <dt class="col-sm-4 fw-normal text-body-secondary">Asked by</dt>
@@ -66,7 +87,10 @@
                                 <dt class="col-sm-4 fw-normal text-body-secondary">Reason</dt>
                                 <dd class="col-sm-8 text-break">{{ $accountRequest->reject_reason }}</dd>
                             @endif
-                            @if ($accountRequest->createdUser)
+                            @if ($forMailbox && $accountRequest->emailAccount)
+                                <dt class="col-sm-4 fw-normal text-body-secondary">Created mailbox</dt>
+                                <dd class="col-sm-8 mb-0"><a href="{{ route('admin.email-accounts.edit', $accountRequest->emailAccount) }}">{{ $accountRequest->emailAccount->email }}</a></dd>
+                            @elseif (! $forMailbox && $accountRequest->createdUser)
                                 <dt class="col-sm-4 fw-normal text-body-secondary">Created user</dt>
                                 <dd class="col-sm-8 mb-0"><a href="{{ route('admin.users.show', $accountRequest->createdUser) }}">{{ $accountRequest->createdUser->name }}</a></dd>
                             @endif
@@ -86,7 +110,19 @@
                                 <li>{{ $problem }}</li>
                             @endforeach
                         </ul>
-                        <div class="small mt-1">Reject it; the requester can send a new one.</div>
+                        <div class="small mt-1">{{ $forMailbox && $target ? 'Fix this first (for example give them a bigger plan), or reject it.' : 'Reject it; the requester can send a new one.' }}</div>
+                    </div>
+                @elseif ($forMailbox)
+                    <div class="card mb-3">
+                        <div class="card-header">Approve</div>
+                        <div class="card-body">
+                            <form method="POST" action="{{ route('admin.account-requests.approve', $accountRequest) }}"
+                                  data-confirm="Create the mailbox {{ $accountRequest->mailbox }} for {{ $accountRequest->name }} and email them its password?">
+                                @csrf
+                                <p class="small text-body-secondary">The system makes the mailbox password and emails it to {{ $accountRequest->email }} only. The requester is told it was created.</p>
+                                <button type="submit" class="btn btn-success w-100"><i class="bi bi-check-circle me-1"></i> Approve and create mailbox</button>
+                            </form>
+                        </div>
                     </div>
                 @else
                     <div class="card mb-3">

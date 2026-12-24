@@ -171,6 +171,30 @@
                         @endif
                     </form>
 
+                    <form method="POST" action="{{ route('admin.users.requester', $user) }}" class="action-box" id="requester-form">
+                        @csrf
+                        @method('PATCH')
+                        <label for="requester-id" class="form-label small fw-semibold mb-1"><i class="bi bi-people me-1"></i> Belongs to requester</label>
+                        @if ($requesters->isEmpty() && ! $user->requester)
+                            <p class="small text-body-secondary mb-0">No account requesters yet. Turn on "Account requester" for a user first.</p>
+                        @else
+                            <div class="input-group input-group-sm has-validation">
+                                <select id="requester-id" name="requester_id" @class(['form-select', 'is-invalid' => $errors->has('requester_id')])>
+                                    <option value="">No requester</option>
+                                    @if ($user->requester && ! $requesters->contains('id', $user->requester->id))
+                                        <option value="{{ $user->requester->id }}" selected disabled>{{ $user->requester->name }} (no longer a requester)</option>
+                                    @endif
+                                    @foreach ($requesters as $item)
+                                        <option value="{{ $item->id }}" @selected((string) old('requester_id', $user->requester_id) === (string) $item->id)>{{ $item->name }} · {{ $item->email }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="btn btn-primary">Move</button>
+                                @error('requester_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                            </div>
+                            <div class="form-text">That requester sees {{ $user->name }} under My Users, can share templates with them and ask for mailboxes for them.</div>
+                        @endif
+                    </form>
+
                     <form method="POST" action="{{ route('admin.users.destroy', $user) }}" class="mt-1"
                           data-confirm="Delete {{ $user->name }}{{ $user->emailAccounts->count() ? ' and their '.$user->emailAccounts->count().' mailbox(es)' : '' }}? This cannot be undone.">
                         @csrf
@@ -215,6 +239,24 @@
                                 <span class="text-body-secondary">None (limits set by hand)</span>
                             @endif
                         </dd>
+                        <dt class="col-5 fw-normal text-body-secondary">Requester</dt>
+                        <dd class="col-7">
+                            @if ($user->requester)
+                                <a href="{{ route('admin.users.show', $user->requester) }}">{{ $user->requester->name }}</a>
+                            @else
+                                <span class="text-body-secondary">None</span>
+                            @endif
+                        </dd>
+                        @if ($members->isNotEmpty() || $user->isRequester())
+                            <dt class="col-5 fw-normal text-body-secondary">Their users</dt>
+                            <dd class="col-7">
+                                @if ($members->isEmpty())
+                                    <span class="text-body-secondary">None yet</span>
+                                @else
+                                    <a href="{{ route('admin.users.index', ['requester' => $user->id]) }}">{{ $members->count() }} {{ \Illuminate\Support\Str::plural('user', $members->count()) }}</a>
+                                @endif
+                            </dd>
+                        @endif
                         <dt class="col-5 fw-normal text-body-secondary">Mailboxes</dt>
                         <dd class="col-7">
                             {{ $user->emailAccounts->count() }} of {{ $user->mailbox_limit === null ? 'unlimited' : number_format($user->mailbox_limit) }}

@@ -6,7 +6,7 @@
     <div class="page-header">
         <div>
             <h1>Account Requests</h1>
-            <p>Ask for a new user with a mailbox. Once the administrator approves it, the system makes the passwords and emails the login details to you and to the new user.</p>
+            <p>Ask for a new user with a mailbox. Once the administrator approves it, the system makes the passwords and emails the login details to you and to the new user. To ask for another mailbox for one of your users, use <a href="{{ route('my-users.index') }}">My Users</a>.</p>
         </div>
         <a href="{{ route('account-requests.create') }}" class="btn btn-primary">
             <i class="bi bi-person-plus me-1"></i> New request
@@ -18,7 +18,7 @@
             <table class="table align-middle mb-0">
                 <thead>
                     <tr>
-                        <th>New user</th>
+                        <th>Request</th>
                         <th>Mailbox</th>
                         <th>Status</th>
                         <th>Sent</th>
@@ -28,6 +28,9 @@
                     @forelse ($requests as $item)
                         <tr>
                             <td>
+                                @if ($item->isForMailbox())
+                                    <div class="small text-body-secondary"><i class="bi bi-envelope-plus"></i> Mailbox for</div>
+                                @endif
                                 <div class="fw-semibold text-break">{{ $item->name }}</div>
                                 <div class="small text-body-secondary text-break">{{ '@'.$item->username }} · {{ $item->email }}</div>
                             </td>
@@ -37,7 +40,7 @@
                                 @if ($item->status === \App\Models\AccountRequest::REJECTED && $item->reject_reason)
                                     <div class="small text-body-secondary mt-1 text-break">{{ $item->reject_reason }}</div>
                                 @elseif ($item->status === \App\Models\AccountRequest::APPROVED)
-                                    <div class="small text-body-secondary mt-1">Login details emailed</div>
+                                    <div class="small text-body-secondary mt-1">{{ $item->isForMailbox() ? 'Password emailed to them' : 'Login details emailed' }}</div>
                                 @endif
                             </td>
                             <td class="text-nowrap small text-body-secondary">

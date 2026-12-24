@@ -196,3 +196,19 @@ document.addEventListener('keydown', function (event) {
         });
     }
 })();
+
+// "Tick all" buttons: data-tick-all="<id of the box with the checkboxes>"; a second click unticks them.
+document.addEventListener('click', function (event) {
+    var button = event.target.closest('[data-tick-all]');
+    if (!button) {
+        return;
+    }
+    var box = document.getElementById(button.getAttribute('data-tick-all'));
+    if (!box) {
+        return;
+    }
+    var boxes = box.querySelectorAll('input[type="checkbox"]:not(:disabled)');
+    var tick = Array.prototype.some.call(boxes, function (input) { return !input.checked; });
+    boxes.forEach(function (input) { input.checked = tick; });
+    button.textContent = tick ? 'Untick all' : 'Tick all';
+});

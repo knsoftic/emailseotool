@@ -38,6 +38,8 @@ class UserController extends Controller
     {
         $search = trim((string) $request->query('search'));
         $status = $request->query('status');
+        // ?requester=ID: only the users who belong to that account requester
+        $requester = $request->filled('requester') ? User::find($request->integer('requester')) : null;
 
         $users = User::query()
             ->withCount('emailAccounts')
@@ -52,11 +54,12 @@ class UserController extends Controller
                 ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now())))
             ->when($status === 'suspended', fn ($query) => $query->where('is_active', false))
             ->when($status === 'expired', fn ($query) => $query->where('is_active', true)->where('expires_at', '<=', now()))
+            ->when($requester, fn ($query) => $query->where('requester_id', $requester->id))
             ->latest()
             ->paginate(10)
             ->withQueryString();
 
-        return view('admin.users.index', compact('users', 'search', 'status'));
+        return view('admin.users.index', compact('users', 'search', 'status', 'requester'));
     }
 
     public function create(): View
@@ -144,7 +147,7 @@ class UserController extends Controller
 
     public function show(User $user): View
     {
-        $user->load(['plan', 'emailAccounts' => fn ($query) => $query->with('domain')->orderBy('email')]);
+        $user->load(['plan', 'requester', 'emailAccounts' => fn ($query) => $query->with('domain')->orderBy('email')]);
 
         $usage = UserUsage::for($user);
 
@@ -159,6 +162,8 @@ class UserController extends Controller
             'templatesCount' => $user->emailTemplates()->count(),
             'recentActivity' => $user->activityLogs()->orderByDesc('created_at')->orderByDesc('id')->limit(8)->get(),
             'plans' => $this->plans(),
+            'requesters' => User::query()->where('role', User::ROLE_REQUESTER)->whereKeyNot($user->id)->orderBy('name')->get(['id', 'name', 'email']),
+            'members' => $user->requestedUsers()->orderBy('name')->get(['id', 'name', 'email']),
         ]);
     }
 
@@ -244,6 +249,35 @@ class UserController extends Controller
         return back()->with('success', $user->isRequester()
             ? "{$user->name} is now an account requester: they can ask for new users with a mailbox from their panel."
             : "{$user->name} is an ordinary user again and can no longer ask for new accounts.");
+    }
+
+    /**
+     * The account requester this user belongs to: that requester sees them
+     * under My Users, shares templates with them and asks for mailboxes for
+     * them. Moving a user to another requester (or to none) changes that.
+     */
+    public function updateRequester(Request $request, User $user): RedirectResponse
+    {
+        $data = $request->validate([
+            'requester_id' => ['nullable', 'integer', Rule::notIn([$user->id]),
+                Rule::exists('users', 'id')->where('role', User::ROLE_REQUESTER)],
+        ], [
+            'requester_id.not_in' => 'A user cannot belong to themselves.',
+            'requester_id.exists' => 'Choose a user who is an account requester.',
+        ]);
+
+        $old = $user->requester;
+        $new = isset($data['requester_id']) ? User::find($data['requester_id']) : null;
+
+        if ($old?->id === $new?->id) {
+            return back()->with('success', $new ? "{$user->name} already belongs to {$new->name}." : "{$user->name} already belongs to no requester.");
+        }
+
+        $user->forceFill(['requester_id' => $new?->id])->save();
+
+        return back()->with('success', $new
+            ? "{$user->name} now belongs to {$new->name}".($old ? " (moved from {$old->name})" : '').". {$new->name} sees them under My Users."
+            : "{$user->name} no longer belongs to {$old?->name}.");
     }
 
     /** Beta tester: sees the features that are still in beta (Admin > Beta Features). */

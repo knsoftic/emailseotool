@@ -32,4 +32,14 @@ class EmailTemplate extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    /**
+     * The requester who shared this copy with the user.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function sharedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'shared_by');
+    }
 }

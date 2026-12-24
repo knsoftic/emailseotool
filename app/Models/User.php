@@ -81,6 +81,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'is_beta_tester' => 'boolean',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'requester_id' => 'integer',
             'plan_id' => 'integer',
             'storage_limit_mb' => 'integer',
             'daily_send_limit' => 'integer',
@@ -202,6 +203,27 @@ class User extends Authenticatable implements MustVerifyEmail
     public function accountRequests(): HasMany
     {
         return $this->hasMany(AccountRequest::class, 'requested_by');
+    }
+
+    /**
+     * The account requester this user belongs to (the admin can move them).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function requester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'requester_id');
+    }
+
+    /**
+     * Users who belong to this requester: they see them under My Users,
+     * share templates with them and ask for mailboxes for them.
+     *
+     * @return HasMany<User, $this>
+     */
+    public function requestedUsers(): HasMany
+    {
+        return $this->hasMany(User::class, 'requester_id');
     }
 
     /** May ask for new users with a mailbox. */

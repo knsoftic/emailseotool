@@ -6,7 +6,7 @@
     <div class="page-header">
         <div>
             <h1>Account Requests</h1>
-            <p>New users with a mailbox asked for by account requesters. Approving creates both with generated passwords and emails the details to the requester and the new user.</p>
+            <p>New users with a mailbox, and more mailboxes for their users, asked for by account requesters. Approving creates them with generated passwords and emails the details.</p>
         </div>
     </div>
 
@@ -26,7 +26,7 @@
             <table class="table align-middle mb-0">
                 <thead>
                     <tr>
-                        <th>New user</th>
+                        <th>Request</th>
                         <th>Mailbox</th>
                         <th>Asked by</th>
                         <th>Status</th>
@@ -38,6 +38,13 @@
                     @forelse ($requests as $item)
                         <tr>
                             <td>
+                                <div class="small text-body-secondary">
+                                    @if ($item->isForMailbox())
+                                        <i class="bi bi-envelope-plus"></i> Mailbox for
+                                    @else
+                                        <i class="bi bi-person-plus"></i> New user
+                                    @endif
+                                </div>
                                 <a href="{{ route('admin.account-requests.show', $item) }}" class="fw-semibold text-body text-decoration-none text-break">{{ $item->name }}</a>
                                 <div class="small text-body-secondary text-break">{{ '@'.$item->username }} · {{ $item->email }}</div>
                             </td>

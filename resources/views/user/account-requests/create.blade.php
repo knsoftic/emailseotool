@@ -82,7 +82,7 @@
                                 @error('local_part') <div class="invalid-feedback">{{ $message }}</div> @enderror
                                 @error('domain_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
-                            <div class="form-text">The email address the new user gets here, e.g. usman@{{ $domains->first()->name }}.</div>
+                            <div class="form-text">The email address the new user gets here, e.g. {{ 'usman@'.$domains->first()->name }}.</div>
                         </div>
 
                         <div class="col-12">

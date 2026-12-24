@@ -16,6 +16,7 @@ use App\Http\Controllers\User\Marketing\ContactController;
 use App\Http\Controllers\User\Marketing\ContactImportController;
 use App\Http\Controllers\User\Marketing\EmailTemplateController;
 use App\Http\Controllers\User\Marketing\SavedAudienceController;
+use App\Http\Controllers\User\MyUsersController;
 use App\Http\Controllers\User\PasswordController;
 use App\Http\Controllers\User\ProfileController;
 use App\Http\Controllers\User\ScreenTimeController;
@@ -93,6 +94,14 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
         Route::get('/', [AccountRequestController::class, 'index'])->name('index');
         Route::get('/create', [AccountRequestController::class, 'create'])->name('create');
         Route::post('/', [AccountRequestController::class, 'store'])->middleware('throttle:20,1,account-requests.store:')->name('store');
+    });
+
+    // "Account requester" role only: their users; share templates with them, ask for more mailboxes for them.
+    Route::middleware('can:request-accounts')->prefix('/my-users')->name('my-users.')->group(function () {
+        Route::get('/', [MyUsersController::class, 'index'])->name('index');
+        Route::post('/templates', [MyUsersController::class, 'shareTemplate'])->middleware('throttle:20,1,my-users.templates:')->name('templates.share');
+        Route::get('/{member}/mailbox', [MyUsersController::class, 'createMailbox'])->whereNumber('member')->name('mailbox.create');
+        Route::post('/{member}/mailbox', [MyUsersController::class, 'storeMailbox'])->whereNumber('member')->middleware('throttle:20,1,my-users.mailbox:')->name('mailbox.store');
     });
 
     // Screen time reports from public/js/screen-time.js (own pages only)
