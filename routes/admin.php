@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DomainController;
 use App\Http\Controllers\Admin\EmailAccountController;
 use App\Http\Controllers\Admin\ImpersonationController;
+use App\Http\Controllers\Admin\MailQueueController;
 use App\Http\Controllers\Admin\MailServerController;
 use App\Http\Controllers\Admin\NicheController;
 use App\Http\Controllers\Admin\PasswordController;
@@ -81,6 +82,12 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
     Route::post('domains/{domain}/check', [DomainController::class, 'check'])->name('domains.check');
 
     Route::get('mail-server', [MailServerController::class, 'index'])->name('mail-server.index');
+
+    // Emails waiting to go out, port 25 and the sending speed
+    Route::get('mail-queue', [MailQueueController::class, 'index'])->name('mail-queue.index');
+    Route::get('mail-queue/live', [MailQueueController::class, 'live'])->name('mail-queue.live');
+    Route::put('mail-queue', [MailQueueController::class, 'update'])->name('mail-queue.update');
+
     Route::resource('domains', DomainController::class);
 
     // New users asked for by account requesters: approve (creates user + mailbox) or reject

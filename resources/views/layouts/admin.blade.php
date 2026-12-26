@@ -51,6 +51,14 @@
                     <a href="{{ route('admin.mail-server.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.mail-server.*')])>
                         <i class="bi bi-hdd-network"></i> Mail Server
                     </a>
+                    @php($mailQueue = app(\App\Services\Mail\MailQueue::class))
+                    <a href="{{ route('admin.mail-queue.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.mail-queue.*')])>
+                        <i class="bi bi-hourglass-split"></i> Email Queue
+                        @if ($mailQueue->waiting())
+                            <span @class(['badge rounded-pill ms-auto', 'text-bg-danger' => $mailQueue->portIsClosed(), 'text-bg-secondary' => ! $mailQueue->portIsClosed()])
+                                title="{{ $mailQueue->waiting() }} waiting to go out{{ $mailQueue->portIsClosed() ? ', port 25 is closed' : '' }}">{{ $mailQueue->waiting() }}</span>
+                        @endif
+                    </a>
 
                     <div class="sidebar-label">Beta</div>
                     <a href="{{ route('admin.beta-features.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.beta-features.*') && ! request()->routeIs('admin.beta-features.api-list')])>

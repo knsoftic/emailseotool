@@ -287,6 +287,13 @@ smtp_tls_CApath = /etc/ssl/certs
 smtp_tls_loglevel = 1
 smtp_tls_session_cache_database = btree:\${data_directory}/smtp_scache
 
+# Outgoing mail: one connection per email and a pause between two emails. The
+# provider allows few connections a minute and closes port 25 above that. The
+# speed is changed in Admin > Email Queue (deploy/mail-queue-agent.py sets it).
+smtp_mx_address_limit = 1
+smtp_mx_session_limit = 1
+smtp_transport_rate_delay = 30s
+
 # Domains and mailboxes come from the app database (active ones only)
 virtual_mailbox_domains = proxy:mysql:/etc/postfix/mysql/domains.cf
 virtual_mailbox_maps = proxy:mysql:/etc/postfix/mysql/mailboxes.cf
@@ -864,6 +871,7 @@ fi
 env_set MAIL_SERVER_CONNECTED true
 as_www artisan optimize --no-interaction >/dev/null
 as_www artisan mail:sync-usage >/dev/null || true
+bash "$SITE/deploy/mail-queue-install.sh" || warn "Admin > Email Queue is not set up (see the message above). Mail itself works."
 
 PTR=$(getent hosts "$SERVER_IP" | awk '{print $2}' || true)
 

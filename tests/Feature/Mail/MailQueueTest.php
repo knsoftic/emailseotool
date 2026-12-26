@@ -1,0 +1,146 @@
+<?php
+
+namespace Tests\Feature\Mail;
+
+use App\Models\Admin;
+use App\Models\Domain;
+use App\Models\EmailLog;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Tests\TestCase;
+
+/**
+ * Admin > Email Queue: what deploy/mail-queue-agent.py reports, and the speed
+ * the admin chooses for it.
+ */
+class MailQueueTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $dir;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->dir = storage_path('framework/testing/mail-queue-'.bin2hex(random_bytes(4)));
+        config(['mailserver.queue.path' => $this->dir]);
+        Domain::factory()->create(['name' => 'hunario.com']);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->dir);
+        parent::tearDown();
+    }
+
+    private function admin(): static
+    {
+        return $this->actingAs(Admin::factory()->create(), 'admin');
+    }
+
+    /** @param array<string, mixed> $changes dotted keys */
+    private function report(array $changes = []): void
+    {
+        $message = fn (string $id, string $from, string $to, string $reason = '') => [
+            'id' => $id, 'name' => 'deferred', 'at' => now()->subHours(3)->timestamp, 'size' => 2000,
+            'from' => $from, 'to' => [$to], 'recipients' => 1, 'reason' => $reason,
+        ];
+        $status = [
+            'at' => now()->timestamp,
+            'line' => ['port' => 'open', 'checked_at' => now()->timestamp, 'paused' => false, 'paused_by' => null, 'paused_since' => null,
+                'next_test' => null, 'last_sent' => ['at' => now()->timestamp, 'host' => 'aspmx.l.google.com'], 'last_closed' => null],
+            'speed' => ['per_minute' => 2, 'delay' => 30],
+            'sent' => ['ten_minutes' => 20, 'hour' => 118, 'today' => 400],
+            'queue' => ['total' => 4, 'change_hour' => -12, 'by_domain' => ['hunario.com' => 3, 'other-shop.test' => 1], 'messages' => [
+                $message('4aaaaaaaaaaaaa', 'usman@hunario.com', 'first@example.com'),
+                $message('4bbbbbbbbbbbbb', 'usman@hunario.com', 'second@example.com', 'connect to mx.example.com[192.0.2.1]:25: Connection timed out'),
+                $message('4cccccccccccc1', 'ali@hunario.com', 'third@example.com', 'deferred transport'),
+                $message('4dddddddddddd1', 'shop@other-shop.test', 'secret-buyer@example.com'),
+            ]],
+        ];
+        foreach ($changes as $key => $value) {
+            data_set($status, $key, $value);
+        }
+
+        File::ensureDirectoryExists($this->dir);
+        File::put($this->dir.'/status.json', json_encode($status));
+    }
+
+    public function test_only_admins_see_the_queue(): void
+    {
+        $this->get('/admin/mail-queue')->assertRedirect('/admin/login');
+        $this->actingAs(User::factory()->create())->get('/admin/mail-queue')->assertRedirect('/admin/login');
+        $this->put('/admin/mail-queue', ['per_minute' => 3])->assertRedirect('/admin/login');
+        $this->assertFileDoesNotExist($this->dir.'/wanted.json');
+    }
+
+    public function test_before_the_server_part_is_installed_the_page_says_so(): void
+    {
+        $this->admin()->get('/admin/mail-queue')->assertOk()->assertSee('mail-queue-install.sh')->assertDontSee('Waiting to go out');
+    }
+
+    public function test_waiting_emails_speed_and_open_port_are_shown(): void
+    {
+        $this->report();
+        EmailLog::create(['direction' => 'out', 'queue_id' => '4aaaaaaaaaaaaa', 'from_email' => 'usman@hunario.com',
+            'to_email' => 'first@example.com', 'subject' => 'Offer for your site', 'status' => 'queued']);
+
+        $this->admin()->get('/admin/mail-queue')->assertOk()
+            ->assertSeeInOrder(['Port 25 (outgoing)', 'Open', 'aspmx.l.google.com', '2/min', '118'])
+            ->assertSee('12 fewer than an hour ago')
+            ->assertSee('first@example.com')->assertSee('Offer for your site')
+            ->assertSee('Tried: port 25 gave no answer. It is tried again.')
+            ->assertSee('Waiting for its turn.')
+            // Another website's emails are counted, not shown.
+            ->assertSee('1 more email from other websites')
+            ->assertDontSee('secret-buyer@example.com')->assertDontSee('other-shop.test');
+    }
+
+    public function test_a_closed_port_and_the_pause_are_shown(): void
+    {
+        $this->report(['line.port' => 'closed', 'line.paused' => true, 'line.paused_by' => 'agent',
+            'line.paused_since' => now()->timestamp, 'line.next_test' => now()->addMinutes(15)->timestamp]);
+
+        $this->admin()->get('/admin/mail-queue')->assertOk()
+            ->assertSeeInOrder(['Port 25 (outgoing)', 'Closed', 'Sending is paused'])
+            ->assertDontSee('Empty in about');
+        $this->admin()->get('/admin')->assertOk()->assertSee('port 25 is closed');
+    }
+
+    public function test_old_figures_are_marked_and_leave_the_menu(): void
+    {
+        $this->report(['at' => now()->subHour()->timestamp]);
+
+        $this->admin()->get('/admin/mail-queue')->assertOk()->assertSee('no longer updates them')->assertDontSee('waiting to go out"', false);
+    }
+
+    public function test_the_admin_changes_the_speed(): void
+    {
+        $this->report();
+
+        $this->admin()->put('/admin/mail-queue', ['per_minute' => 4])->assertRedirect('/admin/mail-queue')->assertSessionHas('success');
+        $this->assertSame(['per_minute' => 4], json_decode(File::get($this->dir.'/wanted.json'), true));
+        $this->get('/admin/mail-queue')->assertSee('The new speed starts within a minute.');
+
+        foreach ([0, 6, 'fast', null] as $wrong) {
+            $this->put('/admin/mail-queue', ['per_minute' => $wrong])->assertSessionHasErrors('per_minute');
+        }
+        $this->assertSame(['per_minute' => 4], json_decode(File::get($this->dir.'/wanted.json'), true));
+    }
+
+    public function test_list_can_be_limited_to_one_domain_and_has_pages(): void
+    {
+        Domain::factory()->create(['name' => 'second.test']);
+        $messages = array_map(fn (int $i) => ['id' => sprintf('4e%012d', $i), 'name' => 'active', 'at' => now()->timestamp - 1000 + $i, 'size' => 1,
+            'from' => $i <= 30 ? 'a@hunario.com' : 'b@second.test', 'to' => ["person{$i}@example.com"], 'recipients' => 1, 'reason' => ''], range(1, 31));
+        $this->report(['queue.total' => 31, 'queue.by_domain' => ['hunario.com' => 30, 'second.test' => 1], 'queue.messages' => $messages]);
+
+        $this->admin()->get('/admin/mail-queue')->assertSee('person25@example.com')->assertDontSee('person26@example.com');
+        $this->get('/admin/mail-queue?page=2')->assertSee('person26@example.com')->assertDontSee('person25@example.com');
+        $this->get('/admin/mail-queue/live?domain=second.test')->assertOk()
+            ->assertSee('person31@example.com')->assertDontSee('person1@example.com')->assertDontSee('<html', false);
+        $this->get('/admin/mail-queue?domain[]=x&page[]=2')->assertOk();
+    }
+}

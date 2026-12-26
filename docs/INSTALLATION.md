@@ -163,6 +163,28 @@ The scheduler must run as `www`. The script adds this cron for `www`; if you add
 | Gmail puts mail in spam | DNS check (SPF, DKIM, DMARC all green), PTR, blacklists |
 | Sent mail stays "queued" | Outbound port 25 is blocked: `mailq` shows the reason |
 
+### B6. Email queue: speed and port 25
+
+`mailserver-install.sh` also runs `deploy/mail-queue-install.sh`. On a server that already runs,
+start it once by itself as root, and again after an update that changes `deploy/mail-queue-agent.py`:
+```
+bash /www/wwwroot/hunario.com/deploy/mail-queue-install.sh
+```
+
+Admin panel → **Email Queue** then shows the waiting emails, the state of outgoing port 25 and the
+sending speed, and the admin can change the speed. Behind it, `/usr/local/sbin/hunario-mail-queue`
+runs every minute as root (`/etc/cron.d/hunario-mail-queue`):
+
+| Part | How |
+|---|---|
+| Speed | 1 to 5 emails a minute for the whole server (Hostinger allows a VPS 5). Postfix waits 60 / speed seconds between two emails (`smtp_transport_rate_delay`) and makes one connection per email (`smtp_mx_address_limit = 1`) |
+| Port 25 closed | After 3 connections in a row without an answer the line pauses (`defer_transports = smtp`). Port 25 is tested with one connection after 15 minutes (30 after several tests) and the line goes on when it is open. Emails stay in the queue |
+| Pausing by hand | `postconf -e defer_transports=smtp && postfix reload`; the program leaves that alone. Go on: `postconf -X defer_transports && postfix reload && postqueue -f` |
+| Files | `storage/app/private/mail-queue/status.json` (figures for the panel) and `wanted.json` (the chosen speed) |
+| Messages | `journalctl -t hunario-mail-queue` |
+
+Postfix gives up on an email after 5 days in the queue and returns it to the sender.
+
 ## C. Webmail (Phase 5)
 
 The webmail needs nothing new on the mail server: it uses the Dovecot master login the

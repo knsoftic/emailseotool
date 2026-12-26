@@ -96,6 +96,7 @@ runs on the server (IMAP SEARCH); list previews are read as short partial fetche
 | Who exists, passwords, IMAP/SMTP switches, suspended or expired users | Postfix and Dovecot query MySQL on every login and delivery: changes in the panel apply at once |
 | Daily sending limit | Postfix asks `php artisan mail:policy` (Postfix policy protocol) at the end of each authenticated mail; it counts recipients in `mail_send_counters` and refuses over the limit |
 | Real delivery results | Postfix log → `mail:import-log` (every minute) → `email_logs` (sent / bounced / queued / failed / received, with the remote server's answer) |
+| Email queue, sending speed, port 25 | `deploy/mail-queue-agent.py` (root, every minute) writes `status.json` for Admin → Email Queue and sets the speed the admin saved in `wanted.json`; it pauses the line while port 25 is closed |
 | Mailbox size, inbox and unread counts | Dovecot HTTP API on 127.0.0.1 → `mail:sync-usage` (every 5 minutes) |
 | DKIM signing | `mail:sync-dkim` writes each domain's key to `/var/lib/hunario-dkim` for Rspamd |
 | Deleting a mailbox / user | The app deletes the mail through the Dovecot API first; if that fails, nothing is deleted |

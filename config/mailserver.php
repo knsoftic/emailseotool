@@ -65,6 +65,15 @@ return [
         'password' => env('MAIL_IMAP_MASTER_PASSWORD'),
     ],
 
+    // Admin > Email Queue. deploy/mail-queue-agent.py (root, every minute) writes
+    // status.json here and reads the speed the admin chose from wanted.json.
+    'queue' => [
+        'path' => storage_path('app/private/mail-queue'),
+        // Emails a minute the hosting provider allows (Hostinger VPS: 5). The agent
+        // has the same limit.
+        'max_per_minute' => 5,
+    ],
+
     // Ports the mail server answers on (shown to users, checked on the status page).
     'ports' => [
         'smtp' => 25,
