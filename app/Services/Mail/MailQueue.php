@@ -11,12 +11,12 @@ use Illuminate\Support\Str;
  * The server's line of outgoing emails, for Admin > Email Queue.
  *
  * The web user may not ask or change Postfix, so deploy/mail-queue-agent.py
- * (root, every minute) does both: it writes status.json, read here, and sets
+ * (root, all the time) does both: it writes status.json, read here, and sets
  * the speed found in wanted.json, written here.
  */
 class MailQueue
 {
-    /** Older than this, the figures are no longer true (the agent runs every minute). */
+    /** Older than this, the figures are no longer true (the agent reports every few seconds). */
     private const STALE_SECONDS = 300;
 
     /** @var array<string, mixed>|false|null */
@@ -87,9 +87,8 @@ class MailQueue
     }
 
     /**
-     * How long the line needs at the speed of the last hour (or at the set
-     * speed when nothing went out), if no new emails come. Null while port 25
-     * is closed: then nobody can say.
+     * How long the line needs at the pace of the last emails, if no new ones
+     * come. Null while port 25 is closed: then nobody can say.
      */
     public function minutesLeft(): ?int
     {
@@ -98,9 +97,9 @@ class MailQueue
             return null;
         }
 
-        $perMinute = $status['sent']['ten_minutes'] >= 5 ? $status['sent']['ten_minutes'] / 10 : ($status['speed']['per_minute'] ?? 0);
+        $pace = $status['pace'] ?? $status['speed']['delay'] + 5; // seconds from one email to the next
 
-        return $perMinute > 0 ? (int) ceil($status['queue']['total'] / $perMinute) : null;
+        return (int) ceil($status['queue']['total'] * $pace / 60);
     }
 
     /**

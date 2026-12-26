@@ -64,4 +64,6 @@
             </div>
         @endforeach
     </div>
+
+    @include('admin.mail-queue._progress')
 @endif

@@ -109,6 +109,50 @@ class MailQueueTest extends TestCase
         $this->admin()->get('/admin')->assertOk()->assertSee('port 25 is closed');
     }
 
+    public function test_the_bar_counts_down_to_the_next_email(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $at = now()->timestamp;
+        $hours = array_map(fn (int $back) => ['at' => $at - 3600 * $back, 'sent' => $back === 2 ? 73 : 0, 'closed' => $back === 5 ? 1100 : 0], range(23, 0));
+        $this->report(['pace' => 40, 'hours' => $hours, 'latest' => [
+            ['at' => $at - 10, 'kind' => 'sent', 'host' => 'mx.zoho.com'],
+            ['at' => $at - 50, 'kind' => 'closed', 'host' => 'aspmx.l.google.com'],
+        ]]);
+
+        $this->admin()->get('/admin/mail-queue')->assertOk()
+            ->assertSee('data-queue-run="send"', false)
+            ->assertSeeInOrder(['Sending: next email', 'in 30 s', 'width: 25%', '2nd', 'in 1 min 10 s', '4th', 'in 2 min 30 s'], false)
+            ->assertDontSee('5th') // four are waiting
+            ->assertSee('Today: 400 sent, 4 waiting')
+            ->assertSee('Empty in about 3m')
+            ->assertSeeInOrder(['Last tries', 'Sent', 'mx.zoho.com', 'No answer', 'aspmx.l.google.com'])
+            ->assertSee('73 sent, 0 tries without an answer')->assertSee('0 sent, 1,100 tries without an answer');
+    }
+
+    public function test_the_bar_counts_down_to_the_next_test_while_the_port_is_closed(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $this->report(['line.port' => 'closed', 'line.paused' => true, 'line.paused_by' => 'agent', 'line.paused_since' => now()->subHour()->timestamp,
+            'line.wait_from' => now()->subMinutes(3)->timestamp, 'line.next_test' => now()->addMinutes(12)->timestamp]);
+
+        $this->admin()->get('/admin/mail-queue')->assertOk()
+            ->assertSee('data-queue-run="test"', false)
+            ->assertSeeInOrder(['Port 25 is closed: next test', 'in 12 min 00 s', 'width: 20%'], false)
+            ->assertDontSee('Sending: next email');
+    }
+
+    public function test_no_bar_without_anything_to_wait_for(): void
+    {
+        $this->report(['queue.total' => 0, 'queue.messages' => [], 'queue.by_domain' => []]);
+        $this->admin()->get('/admin/mail-queue')->assertOk()->assertSee('Nothing to send')->assertDontSee('data-queue-run', false);
+    }
+
+    public function test_a_line_paused_by_hand_has_no_bar(): void
+    {
+        $this->report(['line.paused' => true, 'line.paused_by' => 'hand']);
+        $this->admin()->get('/admin/mail-queue')->assertOk()->assertSee('Not sending now')->assertDontSee('data-queue-run', false);
+    }
+
     public function test_old_figures_are_marked_and_leave_the_menu(): void
     {
         $this->report(['at' => now()->subHour()->timestamp]);

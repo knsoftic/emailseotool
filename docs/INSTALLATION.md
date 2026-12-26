@@ -173,7 +173,7 @@ bash /www/wwwroot/hunario.com/deploy/mail-queue-install.sh
 
 Admin panel → **Email Queue** then shows the waiting emails, the state of outgoing port 25 and the
 sending speed, and the admin can change the speed. Behind it, `/usr/local/sbin/hunario-mail-queue`
-runs every minute as root (`/etc/cron.d/hunario-mail-queue`):
+runs as root, started every minute by `/etc/cron.d/hunario-mail-queue`, and reports every ten seconds:
 
 | Part | How |
 |---|---|

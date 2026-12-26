@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Run with: bash /www/wwwroot/hunario.com/deploy/mail-queue-install.sh   (as root)
 #
-# Installs the program behind Admin > Email Queue: once a minute it sets the
-# sending speed the admin chose, pauses the line while port 25 is closed, and
-# writes what is waiting for the admin panel (see deploy/mail-queue-agent.py).
+# Installs the program behind Admin > Email Queue: it sets the sending speed the
+# admin chose, pauses the line while port 25 is closed, and writes every few
+# seconds what is waiting for the admin panel (see deploy/mail-queue-agent.py).
 # Safe to run again, for example after an update of the app.
 set -euo pipefail
 
@@ -33,7 +33,13 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 CRONFILE
 chmod 0644 "$CRON"
 
-/usr/bin/python3 -I "$AGENT" || die "The first run failed (see the message above)."
+runuser -u www -- rm -f "$SITE/storage/app/private/mail-queue/status.json"
+# A run that cron started may still be busy (up to a minute): it writes the file then.
+for try in 1 2 3 4 5 6 7; do
+  /usr/bin/python3 -I "$AGENT" --once || die "The first run failed (see the message above)."
+  [ -s "$SITE/storage/app/private/mail-queue/status.json" ] && break
+  sleep 10
+done
 [ -s "$SITE/storage/app/private/mail-queue/status.json" ] || die "No status file was written."
 
 echo "EMAIL QUEUE OK: see Admin panel > Email Queue"

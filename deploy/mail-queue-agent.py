@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-Looks after the outgoing mail line of this server, once a minute, as root.
+Looks after the outgoing mail line of this server, as root. Cron starts it every
+minute; it then makes a round every ROUND_SECONDS until the next one starts, so
+the admin panel can show each email as it goes out.
 Installed by deploy/mail-queue-install.sh as /usr/local/sbin/hunario-mail-queue
 (a copy: root never runs a file the web user can change).
 
@@ -42,7 +44,9 @@ LONG_PAUSE = 30 * 60        # the same after LONG_AFTER tests that found it clos
 LONG_AFTER = 4
 IDLE_TEST = 30 * 60         # with no email to send, test port 25 this often
 TEST_HOST = "gmail-smtp-in.l.google.com"
-LOG_BYTES = 6 * 1024 * 1024
+LOG_BYTES = 12 * 1024 * 1024
+ROUND_SECONDS = 10
+RUN_SECONDS = 48            # the last round of a run starts before this
 MAX_MESSAGES = 1000
 
 ATTEMPT = re.compile(
@@ -111,14 +115,18 @@ def queue():
 # ---------- Log ----------
 
 def tail(path, limit):
+    """The whole lines among the last bytes of a file, and where in the file they end."""
     try:
         with open(path, "rb") as file:
-            size = file.seek(0, os.SEEK_END)
-            file.seek(max(0, size - limit))
-            lines = file.read().decode("utf-8", "replace").splitlines()
-            return lines[1:] if size > limit else lines
+            inode, size = os.fstat(file.fileno()).st_ino, file.seek(0, os.SEEK_END)
+            start = max(0, size - limit)
+            file.seek(start)
+            data = file.read(size - start)
     except OSError:
-        return []
+        return [], None
+    data = data[:data.rfind(b"\n") + 1]  # Postfix may still be writing the last line
+    lines = data.decode("utf-8", "replace").splitlines()
+    return lines[1:] if start > 0 else lines, (inode, start + len(data))
 
 
 def outcome(relay, status, reply):
@@ -138,9 +146,9 @@ def outcome(relay, status, reply):
     return None, relay.split("[")[0]
 
 
-def attempts():
+def read_attempts(lines):
     result = []
-    for line in tail(MAIL_LOG + ".1", LOG_BYTES) + tail(MAIL_LOG, LOG_BYTES):
+    for line in lines:
         if "postfix/smtp[" not in line:
             continue
         found = ATTEMPT.match(line)
@@ -153,6 +161,38 @@ def attempts():
         kind, host = outcome(found["relay"], found["status"], found["reply"])
         result.append((at, kind, host))
     return result
+
+
+class Log:
+    """The tries of Postfix: the whole log once, afterwards only its new lines."""
+
+    def __init__(self):
+        self.tries = []
+        self.place = None
+
+    def attempts(self):
+        new = self.new_lines() if self.place else None
+        if new is None:
+            lines, self.place = tail(MAIL_LOG, LOG_BYTES)
+            self.tries = read_attempts(tail(MAIL_LOG + ".1", LOG_BYTES)[0] + lines)
+        else:
+            self.tries += read_attempts(new)
+        return self.tries
+
+    def new_lines(self):
+        """None when the log was replaced (every night) and has to be read again."""
+        try:
+            with open(MAIL_LOG, "rb") as file:
+                inode, size = os.fstat(file.fileno()).st_ino, file.seek(0, os.SEEK_END)
+                if inode != self.place[0] or size < self.place[1]:
+                    return None
+                file.seek(self.place[1])
+                data = file.read(size - self.place[1])
+        except OSError:
+            return None
+        data = data[:data.rfind(b"\n") + 1]
+        self.place = (inode, self.place[1] + len(data))
+        return data.decode("utf-8", "replace").splitlines()
 
 
 # ---------- Port 25 ----------
@@ -202,11 +242,12 @@ def look_after_line(state, tries, now):
                 is_paused = False
             else:
                 pause["tests"] += 1
+                pause["from"] = now
                 pause["next_test"] = now + (LONG_PAUSE if pause["tests"] >= LONG_AFTER else PAUSE)
                 state["test"] = {"at": now, "open": False}
     elif not is_paused and closed_in_a_row(tries, state.get("since", 0)) >= CLOSED_AFTER:
         change("defer_transports = smtp")
-        pause = {"since": now, "next_test": now + PAUSE, "tests": 0}
+        pause = {"since": now, "from": now, "next_test": now + PAUSE, "tests": 0}
         is_paused = True
 
     state["pause"] = pause
@@ -239,6 +280,7 @@ def look_after_line(state, tries, now):
         "paused": is_paused,
         "paused_by": None if not is_paused else ("agent" if pause else "hand"),
         "paused_since": int(pause["since"]) if pause else None,
+        "wait_from": int(pause.get("from", pause["since"])) if pause else None,
         "next_test": int(pause["next_test"]) if pause else None,
         "last_sent": latest("sent"),
         "last_closed": latest("closed"),
@@ -256,6 +298,24 @@ def look_after_speed(wanted):
             change("smtp_transport_rate_delay = %ds" % needed)
             delay = needed
     return {"per_minute": max(1, 60 // delay) if delay else None, "delay": delay or 0}
+
+
+def pace(tries, since, delay):
+    """Seconds from one email to the next: what the last ones took, else a guess."""
+    times = [at for at, _, _ in tries[-12:] if at >= since]
+    gaps = sorted(b - a for a, b in zip(times, times[1:]) if 1 <= b - a <= max(60, 4 * delay))
+    return round(gaps[len(gaps) // 2] if len(gaps) >= 3 else delay + 5)
+
+
+def by_hour(tries, now):
+    """The last 24 hours, the running one last: emails sent and tries without an answer."""
+    start = datetime.datetime.fromtimestamp(now).replace(minute=0, second=0, microsecond=0).timestamp()
+    hours = [{"at": int(start - 3600 * back), "sent": 0, "closed": 0} for back in range(23, -1, -1)]
+    for at, kind, _ in tries:
+        place = 23 - math.floor((start + 3600 - at) / 3600)
+        if 0 <= place <= 23 and kind in ("sent", "closed"):
+            hours[place][kind] += 1
+    return hours
 
 
 # ---------- Files ----------
@@ -295,14 +355,16 @@ def save_state(state):
 
 # ---------- One round ----------
 
-def round_trip(state, now):
-    tries = attempts()
+def round_trip(state, now, log):
+    tries = log.attempts()
     messages = queue()
     line = look_after_line(state, tries, now)
     speed = look_after_speed(wanted_speed())
 
     # How the line grew or shrank: compared with the count of an hour ago.
-    history = [h for h in state.get("history", []) if h[0] >= now - 3900] + [[int(now), len(messages)]]
+    history = [h for h in state.get("history", []) if h[0] >= now - 3900]
+    if not history or history[-1][0] <= now - 55:
+        history.append([int(now), len(messages)])
     state["history"] = history
     hour_ago = [h for h in history if h[0] <= now - 3300]
 
@@ -318,6 +380,9 @@ def round_trip(state, now):
         "at": int(now),
         "line": line,
         "speed": speed,
+        "pace": pace(tries, state.get("since", 0), speed["delay"]),
+        "latest": [{"at": int(at), "kind": kind or "other", "host": host} for at, kind, host in tries[:-9:-1]],
+        "hours": by_hour(tries, now),
         "sent": {
             "ten_minutes": sum(at >= now - 600 for at in sent),
             "hour": sum(at >= now - 3600 for at in sent),
@@ -340,13 +405,17 @@ def main():
     except OSError:
         return 0  # the last round is still busy
 
-    state = load_state()
-    try:
-        status = round_trip(state, time.time())
-    finally:
-        save_state(state)
-    publish(status)
-    return 0
+    state, log, started = load_state(), Log(), time.monotonic()
+    while True:
+        try:
+            status = round_trip(state, time.time(), log)
+        finally:
+            save_state(state)
+        publish(status)
+
+        if "--once" in sys.argv or time.monotonic() - started + ROUND_SECONDS > RUN_SECONDS:
+            return 0
+        time.sleep(ROUND_SECONDS)
 
 
 if __name__ == "__main__":

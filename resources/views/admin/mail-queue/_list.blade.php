@@ -7,6 +7,8 @@
 @endphp
 
 @if ($status !== null)
+    @include('admin.mail-queue._hours')
+
     <div class="card">
         <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
             <span>Waiting emails <span class="fw-normal text-body-secondary small">oldest first, as of {{ $clock($status['at']) }}</span></span>
