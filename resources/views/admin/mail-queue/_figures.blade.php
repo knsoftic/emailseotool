@@ -21,6 +21,7 @@
         $portText = match (true) {
             $line['paused_by'] === 'agent' => 'No answer since '.$clock($line['paused_since']).'. Sending is paused and port 25 is tested again at '.$clock($line['next_test']).'.',
             $line['paused_by'] === 'hand' => 'Sending is paused on the server.',
+            $line['port'] === 'closed' && $line['next_test'] !== null => 'No answer at '.$clock($line['checked_at']).'. Tested again at '.$clock($line['next_test']).'.',
             $line['port'] === 'open' && $line['last_sent'] !== null => 'Last email accepted at '.$clock($line['last_sent']['at']).' by '.$line['last_sent']['host'].'.',
             $line['checked_at'] !== null => 'Checked at '.$clock($line['checked_at']).'.',
             default => 'Checked with the first email that goes out.',
@@ -41,6 +42,8 @@
             <div>These figures are from {{ $time($status['at'])->format('d M H:i') }}. The server no longer updates them: run <code>deploy/mail-queue-install.sh</code> again as root.</div>
         </div>
     @endif
+
+    @includeWhen($server !== null, 'admin.mail-queue._server')
 
     <div class="row g-3 mb-3">
         @foreach ([

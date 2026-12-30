@@ -13,6 +13,8 @@ Installed by deploy/mail-queue-install.sh as /usr/local/sbin/hunario-mail-queue
   a row without an answer the line pauses, port 25 is tested with a single
   connection every quarter of an hour, and the line goes on once it is open.
   Nothing is lost meanwhile: the emails stay in Postfix's queue.
+- Does what the two buttons on that page ask for: test port 25 now, or restart
+  Postfix. Only these two, and not more often than CHECK_GAP and RESTART_GAP.
 - Writes what is waiting, the speed and the state of port 25 to a file the admin
   panel reads.
 
@@ -46,7 +48,10 @@ IDLE_TEST = 30 * 60         # with no email to send, test port 25 this often
 TEST_HOST = "gmail-smtp-in.l.google.com"
 LOG_BYTES = 12 * 1024 * 1024
 ROUND_SECONDS = 10
-RUN_SECONDS = 48            # the last round of a run starts before this
+RUN_SECONDS = 58            # a run listens this long; the next one waits until it is done
+CHECK_GAP = 60              # tests of port 25 by button: each one counts for the provider
+RESTART_GAP = 5 * 60        # restarts of Postfix by button
+ASK_SECONDS = 120           # older than this, a request is not done any more
 MAX_MESSAGES = 1000
 
 ATTEMPT = re.compile(
@@ -197,6 +202,12 @@ class Log:
 
 # ---------- Port 25 ----------
 
+def test_port(state, now):
+    """Tests port 25 and keeps the answer."""
+    state["test"] = {"at": now, "open": port_open()}
+    return state["test"]["open"]
+
+
 def port_open():
     """One connection to a mail server that always answers (IPv4, like Postfix here)."""
     try:
@@ -221,8 +232,11 @@ def closed_in_a_row(tries, since):
     return count
 
 
-def look_after_line(state, tries, now):
-    """Pauses or resumes the line and returns what the panel shows about port 25."""
+def look_after_line(state, tries, now, check=False):
+    """
+    Pauses or resumes the line and returns what the panel shows about port 25.
+    With check, port 25 is tested now instead of at its next turn.
+    """
     pause = state.get("pause")
     is_paused = paused()
 
@@ -232,20 +246,19 @@ def look_after_line(state, tries, now):
         state["since"] = now
 
     if pause:
-        if now >= pause["next_test"]:
-            if port_open():
+        if check or now >= pause["next_test"]:
+            if test_port(state, now):
                 change("defer_transports")
                 run(["postqueue", "-f"])
                 state["since"] = now
-                state["test"] = {"at": now, "open": True}
                 pause = None
                 is_paused = False
             else:
-                pause["tests"] += 1
+                pause["tests"] += 0 if check else 1
                 pause["from"] = now
                 pause["next_test"] = now + (LONG_PAUSE if pause["tests"] >= LONG_AFTER else PAUSE)
-                state["test"] = {"at": now, "open": False}
-    elif not is_paused and closed_in_a_row(tries, state.get("since", 0)) >= CLOSED_AFTER:
+            check = False
+    elif not is_paused and not check and closed_in_a_row(tries, state.get("since", 0)) >= CLOSED_AFTER:
         change("defer_transports = smtp")
         pause = {"since": now, "from": now, "next_test": now + PAUSE, "tests": 0}
         is_paused = True
@@ -256,8 +269,16 @@ def look_after_line(state, tries, now):
     last = telling[-1] if telling else None
     test = state.get("test")
 
-    if not is_paused and (last is None or last[0] < now - IDLE_TEST) and (test is None or test["at"] < now - IDLE_TEST):
-        test = state["test"] = {"at": now, "open": port_open()}
+    if not is_paused:
+        if test and not test["open"] and (last is None or test["at"] > last[0]):
+            # One test without an answer can be chance: ask again before long.
+            check = check or now >= test["at"] + PAUSE
+        else:
+            check = check or max(last[0] if last else 0, test["at"] if test else 0) < now - IDLE_TEST
+    if check:
+        if test_port(state, now):
+            state["since"] = now
+        test = state["test"]
 
     if pause:
         port = "closed"
@@ -270,6 +291,12 @@ def look_after_line(state, tries, now):
     else:
         port = "open"
 
+    wait_from, next_test = None, None
+    if pause:
+        wait_from, next_test = pause.get("from", pause["since"]), pause["next_test"]
+    elif port == "closed" and not is_paused and test and not test["open"]:
+        wait_from, next_test = test["at"], test["at"] + PAUSE
+
     def latest(*kinds):
         found = [t for t in telling if t[1] in kinds]
         return {"at": int(found[-1][0]), "host": found[-1][2]} if found else None
@@ -280,11 +307,68 @@ def look_after_line(state, tries, now):
         "paused": is_paused,
         "paused_by": None if not is_paused else ("agent" if pause else "hand"),
         "paused_since": int(pause["since"]) if pause else None,
-        "wait_from": int(pause.get("from", pause["since"])) if pause else None,
-        "next_test": int(pause["next_test"]) if pause else None,
+        "wait_from": int(wait_from) if wait_from else None,
+        "next_test": int(next_test) if next_test else None,
         "last_sent": latest("sent"),
         "last_closed": latest("closed"),
     }
+
+
+# ---------- The buttons in the panel ----------
+
+def ask_mark():
+    """Changes when the panel asks for something. Only looks at the name, never into the file."""
+    try:
+        found = os.lstat(SHARED_DIR + "/ask.json")
+        return found.st_ino, found.st_mtime_ns
+    except OSError:
+        return None
+
+
+def asked(state, now):
+    """The request the panel wrote, once and only while it is fresh; else None."""
+    done = run(["head", "-c", "300", SHARED_DIR + "/ask.json"], user=WEB_USER, group=WEB_USER, extra_groups=[])
+    try:
+        ask = json.loads(done.stdout)
+        number, action, at = ask["id"], ask["action"], ask["at"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if type(number) is not str or not re.fullmatch(r"[0-9a-f]{16}", number) or action not in ("check", "restart"):
+        return None
+    if type(at) is not int or not now - ASK_SECONDS <= at <= now + 5 or number == (state.get("answer") or {}).get("id"):
+        return None
+    return {"id": number, "action": action}
+
+
+def running():
+    """Is Postfix up? Its master process writes its number to a file."""
+    try:
+        with open("/var/spool/postfix/pid/master.pid") as file:
+            number = int(file.read())
+        with open("/proc/%d/comm" % number) as file:
+            return file.read().strip() == "master"
+    except (OSError, ValueError):
+        return False
+
+
+def restart(state, now):
+    """Restarts Postfix. Emails in the queue stay on the disk."""
+    if now - state.get("restarted", 0) < RESTART_GAP:
+        return "too_soon"
+    try:
+        # With a mistake in its settings Postfix would stop and not come back.
+        if run(["postfix", "check"]).returncode != 0:
+            return "bad_settings"
+        state["restarted"] = now
+        print("restarting Postfix: asked for in the admin panel", flush=True)
+        run(["systemctl", "restart", "postfix"])
+    except subprocess.TimeoutExpired:
+        pass  # what counts is whether it runs
+    for _ in range(10):
+        if running():
+            return "done"
+        time.sleep(1)
+    return "failed"
 
 
 # ---------- Speed ----------
@@ -356,9 +440,25 @@ def save_state(state):
 # ---------- One round ----------
 
 def round_trip(state, now, log):
+    ask, check = asked(state, now), False
+    if ask:
+        # Noted before it is done: whatever goes wrong, nothing is done twice.
+        state["answer"] = {**ask, "at": int(now), "result": "failed"}
+        save_state(state)
+        if ask["action"] == "restart":
+            state["answer"]["result"] = restart(state, now)
+            now = time.time()
+        check = now - (state.get("test") or {}).get("at", 0) >= CHECK_GAP
+
     tries = log.attempts()
+    line = look_after_line(state, tries, now, check)
+    if ask:
+        if ask["action"] == "check":
+            state["answer"]["result"] = "open" if state["test"]["open"] else "closed"
+        elif state["answer"]["result"] == "done" and line["port"] == "open" and not line["paused"]:
+            run(["postqueue", "-f"])
+        state["answer"]["at"] = int(time.time())
     messages = queue()
-    line = look_after_line(state, tries, now)
     speed = look_after_speed(wanted_speed())
 
     # How the line grew or shrank: compared with the count of an hour ago.
@@ -378,6 +478,13 @@ def round_trip(state, now, log):
 
     return {
         "at": int(now),
+        "service": {"running": running()},
+        "answer": state.get("answer"),
+        # From when on each button does something again.
+        "free": {
+            "check": int((state.get("test") or {}).get("at", 0)) + CHECK_GAP,
+            "restart": int(state.get("restarted", 0)) + RESTART_GAP,
+        },
         "line": line,
         "speed": speed,
         "pace": pace(tries, state.get("since", 0), speed["delay"]),
@@ -400,22 +507,34 @@ def round_trip(state, now, log):
 def main():
     os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
     lock = open(STATE_DIR + "/lock", "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return 0  # the last round is still busy
-
-    state, log, started = load_state(), Log(), time.monotonic()
+    started = time.monotonic()
     while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            # The run before is about to end; after a slow round that takes a little longer.
+            if time.monotonic() - started > 30:
+                return 0
+            time.sleep(0.5)
+
+    state, log = load_state(), Log()
+    while True:
+        seen = ask_mark()
         try:
             status = round_trip(state, time.time(), log)
         finally:
             save_state(state)
         publish(status)
-
-        if "--once" in sys.argv or time.monotonic() - started + ROUND_SECONDS > RUN_SECONDS:
+        if "--once" in sys.argv:
             return 0
-        time.sleep(ROUND_SECONDS)
+
+        # Until the next round, but at once when a button is pressed.
+        until = min(time.monotonic() + ROUND_SECONDS, started + RUN_SECONDS)
+        while ask_mark() == seen and time.monotonic() < until:
+            time.sleep(0.5)
+        if ask_mark() == seen and time.monotonic() >= started + RUN_SECONDS:
+            return 0
 
 
 if __name__ == "__main__":

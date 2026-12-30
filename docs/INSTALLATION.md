@@ -180,7 +180,9 @@ runs as root, started every minute by `/etc/cron.d/hunario-mail-queue`, and repo
 | Speed | 1 to 5 emails a minute for the whole server (Hostinger allows a VPS 5). Postfix waits 60 / speed seconds between two emails (`smtp_transport_rate_delay`) and makes one connection per email (`smtp_mx_address_limit = 1`) |
 | Port 25 closed | After 3 connections in a row without an answer the line pauses (`defer_transports = smtp`). Port 25 is tested with one connection after 15 minutes (30 after several tests) and the line goes on when it is open. Emails stay in the queue |
 | Pausing by hand | `postconf -e defer_transports=smtp && postfix reload`; the program leaves that alone. Go on: `postconf -X defer_transports && postfix reload && postqueue -f` |
-| Files | `storage/app/private/mail-queue/status.json` (figures for the panel) and `wanted.json` (the chosen speed) |
+| "Check now" | Tests port 25 with one connection within some seconds, at most once a minute (each test counts for the provider). A paused line goes on when the test gets an answer |
+| "Restart mail server" | `postfix check`, then `systemctl restart postfix`, at most every 5 minutes; with port 25 open the waiting emails are tried again. With a mistake in the settings it does not restart |
+| Files | `storage/app/private/mail-queue/status.json` (figures for the panel), `wanted.json` (the chosen speed) and `ask.json` (the last button pressed) |
 | Messages | `journalctl -t hunario-mail-queue` |
 
 Postfix gives up on an email after 5 days in the queue and returns it to the sender.

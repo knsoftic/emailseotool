@@ -9,7 +9,7 @@
     $pace = max(1, (int) ($status['pace'] ?? $status['speed']['delay'] + 5));
     $now = now()->timestamp;
     $sending = ! $stale && $total > 0 && ! $line['paused'] && $line['port'] !== 'closed';
-    $waiting = ! $stale && $line['paused_by'] === 'agent';
+    $waiting = ! $stale && $line['port'] === 'closed' && $line['next_test'] !== null;
 
     // The next email leaves one pace after the last try.
     $from = $sending ? ($latest[0]['at'] ?? $now) : ($line['wait_from'] ?? $line['paused_since'] ?? $now);

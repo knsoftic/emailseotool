@@ -66,6 +66,11 @@ class MailQueueTest extends TestCase
 
         File::ensureDirectoryExists($this->dir);
         File::put($this->dir.'/status.json', json_encode($status));
+
+        // A test keeps the controller between requests, and the controller the last report.
+        foreach (app('router')->getRoutes() as $route) {
+            $route->flushController();
+        }
     }
 
     public function test_only_admins_see_the_queue(): void
@@ -186,5 +191,108 @@ class MailQueueTest extends TestCase
         $this->get('/admin/mail-queue/live?domain=second.test')->assertOk()
             ->assertSee('person31@example.com')->assertDontSee('person1@example.com')->assertDontSee('<html', false);
         $this->get('/admin/mail-queue?domain[]=x&page[]=2')->assertOk();
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function reportWithButtons(array $changes = []): void
+    {
+        $this->report(array_merge(['service' => ['running' => true], 'answer' => null, 'free' => ['check' => 0, 'restart' => 0]], $changes));
+    }
+
+    /** @return array{id: string, action: string, at: int} */
+    private function lastAsk(): array
+    {
+        return json_decode(File::get($this->dir.'/ask.json'), true);
+    }
+
+    public function test_the_admin_checks_port_25_and_sees_the_answer(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $this->reportWithButtons();
+        $this->admin()->get('/admin/mail-queue')->assertOk()
+            ->assertSeeInOrder(['Mail server: Running', 'Port 25: Open', 'Check now', 'Restart mail server'])
+            ->assertDontSee('data-queue-pending', false);
+
+        $this->post('/admin/mail-queue/check')->assertRedirect('/admin/mail-queue')->assertSessionMissing('error');
+        $ask = $this->lastAsk();
+        $this->assertSame(['check', now()->timestamp], [$ask['action'], $ask['at']]);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $ask['id']);
+        $this->get('/admin/mail-queue/live')->assertSee('data-queue-pending', false)->assertSee('Testing port 25…');
+
+        // One request at a time.
+        $this->post('/admin/mail-queue/restart')->assertSessionHas('error');
+        $this->assertSame($ask, $this->lastAsk());
+
+        // The answer of another request does not count.
+        $this->reportWithButtons(['answer' => ['id' => str_repeat('0', 16), 'action' => 'check', 'at' => now()->timestamp, 'result' => 'open']]);
+        $this->get('/admin/mail-queue/live')->assertSee('Testing port 25…');
+
+        $this->reportWithButtons(['answer' => ['id' => $ask['id'], 'action' => 'check', 'at' => now()->timestamp, 'result' => 'open'], 'free' => ['check' => now()->timestamp + 45, 'restart' => 0]]);
+        $this->get('/admin/mail-queue/live')->assertSee('Port 25 is open.')->assertDontSee('data-queue-pending', false)
+            ->assertSee('data-queue-from="'.(now()->timestamp + 45).'"', false)->assertSee('(45 s)');
+
+        // Too early for another test: nothing is asked.
+        $this->post('/admin/mail-queue/check')->assertSessionHas('error');
+        $this->assertSame($ask, $this->lastAsk());
+        $this->travel(46)->seconds();
+        $this->post('/admin/mail-queue/check');
+        $this->assertNotSame($ask['id'], $this->lastAsk()['id']);
+    }
+
+    public function test_the_admin_restarts_the_mail_server(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $this->reportWithButtons(['service.running' => false]);
+        $this->admin()->get('/admin/mail-queue')->assertSee('Mail server: Stopped')->assertSee('No email goes out or comes in.')->assertSee('data-confirm="Restart the mail server?', false);
+
+        $this->post('/admin/mail-queue/restart')->assertRedirect('/admin/mail-queue')->assertSessionMissing('error');
+        $ask = $this->lastAsk();
+        $this->assertSame('restart', $ask['action']);
+        $this->get('/admin/mail-queue/live')->assertSee('Restarting the mail server…');
+
+        foreach (['done' => 'was restarted and is running', 'bad_settings' => 'mistake in its settings', 'failed' => 'did not come back', 'too_soon' => 'Not restarted'] as $result => $text) {
+            $this->reportWithButtons(['answer' => ['id' => $ask['id'], 'action' => 'restart', 'at' => now()->timestamp, 'result' => $result], 'free' => ['check' => 0, 'restart' => now()->timestamp + 290]]);
+            $this->get('/admin/mail-queue/live')->assertSee($text)->assertSee('(4 min 50 s)');
+        }
+        $this->post('/admin/mail-queue/restart')->assertSessionHas('error', 'The mail server was restarted only some minutes ago. Possible again in 4m.');
+        $this->assertSame($ask, $this->lastAsk());
+    }
+
+    public function test_a_request_without_an_answer_does_not_run_forever(): void
+    {
+        $this->reportWithButtons();
+        $this->admin()->post('/admin/mail-queue/check');
+        $this->travel(121)->seconds();
+        $this->reportWithButtons();
+        $this->get('/admin/mail-queue/live')->assertDontSee('data-queue-pending', false)->assertSee('did not answer the last request');
+    }
+
+    public function test_no_buttons_without_the_server_part_that_knows_them(): void
+    {
+        foreach ([fn () => null, fn () => $this->report(), fn () => $this->reportWithButtons(['at' => now()->subHour()->timestamp])] as $state) {
+            $state();
+            $this->admin()->get('/admin/mail-queue')->assertOk()->assertDontSee('Restart mail server');
+            $this->post('/admin/mail-queue/restart')->assertSessionHas('error');
+            $this->post('/admin/mail-queue/check')->assertSessionHas('error');
+        }
+        $this->assertFileDoesNotExist($this->dir.'/ask.json');
+    }
+
+    public function test_only_admins_use_the_buttons(): void
+    {
+        $this->reportWithButtons();
+        $this->post('/admin/mail-queue/restart')->assertRedirect('/admin/login');
+        $this->actingAs(User::factory()->create())->post('/admin/mail-queue/check')->assertRedirect('/admin/login');
+        $this->assertFileDoesNotExist($this->dir.'/ask.json');
+    }
+
+    public function test_a_failed_test_without_a_pause_shows_when_the_next_one_is(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $this->reportWithButtons(['line.port' => 'closed', 'line.checked_at' => now()->subMinutes(5)->timestamp,
+            'line.wait_from' => now()->subMinutes(5)->timestamp, 'line.next_test' => now()->addMinutes(10)->timestamp]);
+
+        $this->admin()->get('/admin/mail-queue')->assertOk()->assertSee('Port 25: Closed')
+            ->assertSeeInOrder(['Port 25 is closed: next test', 'in 10 min 00 s'])->assertDontSee('Sending is paused');
     }
 }

@@ -87,6 +87,8 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
     Route::get('mail-queue', [MailQueueController::class, 'index'])->name('mail-queue.index');
     Route::get('mail-queue/live', [MailQueueController::class, 'live'])->name('mail-queue.live');
     Route::put('mail-queue', [MailQueueController::class, 'update'])->name('mail-queue.update');
+    Route::post('mail-queue/check', [MailQueueController::class, 'check'])->middleware('throttle:10,1,admin.mail-queue.check:')->name('mail-queue.check');
+    Route::post('mail-queue/restart', [MailQueueController::class, 'restart'])->middleware('throttle:5,1,admin.mail-queue.restart:')->name('mail-queue.restart');
 
     Route::resource('domains', DomainController::class);
 
