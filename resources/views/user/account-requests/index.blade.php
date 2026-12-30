@@ -6,11 +6,20 @@
     <div class="page-header">
         <div>
             <h1>Account Requests</h1>
-            <p>Ask for a new user with a mailbox. Once the administrator approves it, the system makes the passwords and emails the login details to you and to the new user. To ask for another mailbox for one of your users, use <a href="{{ route('my-users.index') }}">My Users</a>.</p>
+            <p>
+                @can('users.request')
+                    Ask for a new user with a mailbox. Once the administrator approves it, the system makes the passwords and emails the login details to you and to the new user.
+                @endcan
+                @can('mailboxes.request')
+                    To ask for another mailbox for one of your users, use <a href="{{ route('my-users.index') }}">My Users</a>.
+                @endcan
+            </p>
         </div>
-        <a href="{{ route('account-requests.create') }}" class="btn btn-primary">
-            <i class="bi bi-person-plus me-1"></i> New request
-        </a>
+        @can('users.request')
+            <a href="{{ route('account-requests.create') }}" class="btn btn-primary">
+                <i class="bi bi-person-plus me-1"></i> New request
+            </a>
+        @endcan
     </div>
 
     <div class="card">
@@ -32,7 +41,7 @@
                                     <div class="small text-body-secondary"><i class="bi bi-envelope-plus"></i> Mailbox for</div>
                                 @endif
                                 <div class="fw-semibold text-break">{{ $item->name }}</div>
-                                <div class="small text-body-secondary text-break">{{ '@'.$item->username }} · {{ $item->email }}</div>
+                                <div class="small text-body-secondary text-break">{{ '@'.$item->username }}@if (! $item->isForMailbox() || auth()->user()->may('team.email')) · {{ $item->email }}@endif</div>
                             </td>
                             <td class="text-break">{{ $item->mailbox }}</td>
                             <td>
@@ -52,7 +61,10 @@
                             <td colspan="4">
                                 <div class="empty-state">
                                     <i class="bi bi-person-plus"></i>
-                                    No requests yet. Use <strong>New request</strong> to ask for a user with a mailbox.
+                                    No requests yet.
+                                    @can('users.request')
+                                        Use <strong>New request</strong> to ask for a user with a mailbox.
+                                    @endcan
                                 </div>
                             </td>
                         </tr>

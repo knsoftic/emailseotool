@@ -6,11 +6,17 @@
     <div class="page-header">
         <div>
             <h1>My Users</h1>
-            <p>The users who belong to you. Share your templates with them, or ask for another mailbox for one of them; the administrator approves each mailbox.</p>
+            <p>
+                The users who belong to you.
+                @can('templates.share') Share your templates with them. @endcan
+                @can('mailboxes.request') Ask for another mailbox for one of them; the administrator approves each one. @endcan
+            </p>
         </div>
-        <a href="{{ route('account-requests.create') }}" class="btn btn-primary">
-            <i class="bi bi-person-plus me-1"></i> Ask for a new user
-        </a>
+        @can('users.request')
+            <a href="{{ route('account-requests.create') }}" class="btn btn-primary">
+                <i class="bi bi-person-plus me-1"></i> Ask for a new user
+            </a>
+        @endcan
     </div>
 
     <div class="card mb-3">
@@ -19,7 +25,7 @@
                 <thead>
                     <tr>
                         <th>User</th>
-                        <th>Mailboxes</th>
+                        @can('team.mailboxes') <th>Mailboxes</th> @endcan
                         <th>Status</th>
                         <th class="text-end"><span class="visually-hidden">Actions</span></th>
                     </tr>
@@ -28,9 +34,10 @@
                     @forelse ($members as $member)
                         <tr>
                             <td>
-                                <div class="fw-semibold text-break">{{ $member->name }}</div>
-                                <div class="small text-body-secondary text-break">{{ '@'.$member->username }} · {{ $member->email }}</div>
+                                <a href="{{ route('my-users.show', $member) }}" class="fw-semibold text-break text-decoration-none">{{ $member->name }}</a>
+                                <div class="small text-body-secondary text-break">{{ '@'.$member->username }}@can('team.email') · {{ $member->email }}@endcan</div>
                             </td>
+                            @can('team.mailboxes')
                             <td class="small">
                                 @forelse ($member->emailAccounts as $account)
                                     <div class="text-break">
@@ -50,11 +57,17 @@
                                     </div>
                                 @endforeach
                             </td>
+                            @endcan
                             <td><x-status-badge :status="$member->status()" /></td>
                             <td class="text-end text-nowrap">
-                                <a href="{{ route('my-users.mailbox.create', $member) }}" class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-envelope-plus me-1"></i> Ask for a mailbox
+                                <a href="{{ route('my-users.show', $member) }}" class="btn btn-sm btn-outline-secondary">
+                                    <i class="bi bi-eye me-1"></i> View<span class="visually-hidden"> {{ $member->name }}</span>
                                 </a>
+                                @can('mailboxes.request')
+                                    <a href="{{ route('my-users.mailbox.create', $member) }}" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-envelope-plus me-1"></i> Ask for a mailbox
+                                    </a>
+                                @endcan
                             </td>
                         </tr>
                     @empty
@@ -62,7 +75,7 @@
                             <td colspan="4">
                                 <div class="empty-state">
                                     <i class="bi bi-people"></i>
-                                    No users yet. When the administrator approves a user you asked for, they appear here.
+                                    No users yet. The administrator decides who belongs to you{{ auth()->user()->may('users.request') ? '; a user you asked for appears here once approved' : '' }}.
                                 </div>
                             </td>
                         </tr>
@@ -72,7 +85,7 @@
         </div>
     </div>
 
-    @if ($members->isNotEmpty())
+    @if ($members->isNotEmpty() && auth()->user()->may('templates.share'))
         <div class="card" id="share" style="max-width: 820px">
             <div class="card-header fw-semibold"><i class="bi bi-share me-1"></i> Share a template</div>
             <div class="card-body">
@@ -107,7 +120,7 @@
                                         <input class="form-check-input" type="checkbox" name="user_ids[]" value="{{ $member->id }}" id="share-user-{{ $member->id }}"
                                                @checked(in_array($member->id, array_map('intval', (array) old('user_ids', [])), true))>
                                         <label class="form-check-label text-break" for="share-user-{{ $member->id }}">
-                                            {{ $member->name }} <span class="small text-body-secondary">{{ $member->email }}</span>
+                                            {{ $member->name }} <span class="small text-body-secondary">{{ auth()->user()->may('team.email') ? $member->email : '@'.$member->username }}</span>
                                         </label>
                                     </div>
                                 @endforeach

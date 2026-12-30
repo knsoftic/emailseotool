@@ -3,13 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Contact;
 use App\Models\EmailTemplate;
 use App\Models\User;
 use App\Services\Marketing\TemplatePreview;
+use App\Services\StudentData;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -18,34 +17,9 @@ use Illuminate\View\View;
  */
 class UserMarketingController extends Controller
 {
-    public function contacts(Request $request, User $user): View
+    public function contacts(Request $request, User $user, StudentData $data): View
     {
-        $request->validate([
-            'search' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::in(Contact::STATUSES)],
-        ]);
-        $search = trim((string) $request->query('search', ''));
-
-        $contacts = $user->contacts()
-            ->when($search !== '', function ($query) use ($search) {
-                $like = '%'.addcslashes(mb_strtolower($search), '\\%_').'%';
-                $query->where(fn ($q) => $q->where('domain', 'like', $like)
-                    ->orWhereRaw('LOWER(emails) like ?', [$like])
-                    ->orWhere('site_name', 'like', $like)
-                    ->orWhere('niche', 'like', $like));
-            })
-            ->when($request->query('status'), fn ($query, $status) => $query->where('status', $status))
-            ->latest()
-            ->orderByDesc('id')
-            ->paginate(50)
-            ->withQueryString();
-
-        return view('admin.users.contacts', [
-            'user' => $user,
-            'contacts' => $contacts,
-            'counts' => $user->contacts()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status')->map(fn ($n) => (int) $n),
-            'search' => $search,
-        ]);
+        return view('admin.users.contacts', ['user' => $user] + $data->contacts($user, $request));
     }
 
     public function templates(User $user): View

@@ -49,15 +49,7 @@ class CampaignController extends Controller
         $user = $request->user();
         $campaigns = $user->campaigns()->with('emailAccount', 'senders')->latest()->paginate(20);
 
-        $counts = CampaignRecipient::query()
-            ->whereIn('campaign_id', $campaigns->pluck('id'))
-            ->selectRaw('campaign_id, status, count(*) as total')
-            ->groupBy('campaign_id', 'status')
-            ->get()
-            ->groupBy('campaign_id')
-            ->map(fn (Collection $rows) => $rows->pluck('total', 'status')->map(fn ($n) => (int) $n));
-
-        return view('user.marketing.campaigns.index', ['campaigns' => $campaigns, 'counts' => $counts]);
+        return view('user.marketing.campaigns.index', ['campaigns' => $campaigns, 'counts' => CampaignRecipient::countsFor($campaigns->pluck('id'))]);
     }
 
     public function create(Request $request): View

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 
 /**
  * One email of a campaign and what happened to it.
@@ -65,6 +66,24 @@ class CampaignRecipient extends Model
     public function threadMessageIds(): array
     {
         return array_values(array_filter(array_merge([$this->message_id], (array) $this->thread_ids)));
+    }
+
+    /**
+     * Recipients per campaign and status.
+     *
+     * @param  Collection<int, int>  $campaignIds
+     * @return Collection<int, Collection<string, int>>
+     */
+    public static function countsFor(Collection $campaignIds): Collection
+    {
+        return static::query()
+            ->whereIn('campaign_id', $campaignIds)
+            ->selectRaw('campaign_id, status, count(*) as total')
+            ->groupBy('campaign_id', 'status')
+            ->toBase()
+            ->get()
+            ->groupBy('campaign_id')
+            ->map(fn (Collection $rows) => $rows->pluck('total', 'status')->map(fn ($n) => (int) $n));
     }
 
     /** @return BelongsTo<Campaign, $this> */

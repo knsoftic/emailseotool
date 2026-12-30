@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Role;
 use App\Models\User;
 use App\Services\ScreenTime;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -24,8 +25,12 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::useBootstrapFive();
 
-        // Users with the "Teacher" role may ask for new users with a mailbox.
-        Gate::define('request-accounts', fn (User $user) => $user->isRequester());
+        // Roles (Admin > Roles): one gate for each permission, and two for the menu.
+        foreach (Role::permissionNames() as $permission) {
+            Gate::define($permission, fn (User $user) => $user->may($permission));
+        }
+        Gate::define('lead-users', fn (User $user) => $user->isRequester());
+        Gate::define('request-accounts', fn (User $user) => $user->may('users.request') || $user->may('mailboxes.request'));
 
         // Screen time: every page of the user panel gets a record that its
         // script reports to (App\Services\ScreenTime).

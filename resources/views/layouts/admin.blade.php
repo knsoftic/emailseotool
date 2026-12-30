@@ -27,6 +27,9 @@
                         <i class="bi bi-people"></i> Users
                     </a>
                     @php($pendingRequests = \App\Models\AccountRequest::pending()->count())
+                    <a href="{{ route('admin.roles.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.roles.*')])>
+                        <i class="bi bi-person-gear"></i> Roles
+                    </a>
                     <a href="{{ route('admin.account-requests.index') }}" @class(['sidebar-link', 'active' => request()->routeIs('admin.account-requests.*')])>
                         <i class="bi bi-person-plus"></i> Account Requests
                         @if ($pendingRequests > 0)

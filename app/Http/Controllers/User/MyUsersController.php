@@ -17,10 +17,11 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * User panel, "Teacher" role only: the users who belong to the
- * requester (asked for by them, or moved to them by the admin). The
- * requester shares their templates with them and asks for more mailboxes
- * for them; the admin approves each mailbox.
+ * User panel, users with a role such as "Teacher": the users who belong to
+ * them (asked for by them, or moved to them by the admin). As far as the role
+ * allows, they share their templates with them and ask for more mailboxes for
+ * them; the admin approves each mailbox. What they see of each one is in
+ * MyUserDataController.
  */
 class MyUsersController extends Controller
 {
@@ -105,7 +106,7 @@ class MyUsersController extends Controller
         ]);
 
         return redirect()->route('my-users.index')
-            ->with('success', "Request sent for the mailbox {$mailbox} for {$member->name}. Once the administrator approves it, its password is emailed to {$member->email}.");
+            ->with('success', "Request sent for the mailbox {$mailbox} for {$member->name}. Once the administrator approves it, its password is emailed to ".($me->may('team.email') ? $member->email : 'them').'.');
     }
 
     public function shareTemplate(Request $request, TemplateSharer $sharer): RedirectResponse

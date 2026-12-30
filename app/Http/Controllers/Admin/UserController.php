@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Domain;
 use App\Models\Plan;
+use App\Models\Role;
 use App\Models\User;
 use App\Notifications\PasswordChanged;
 use App\Notifications\PlanChanged;
@@ -39,13 +40,16 @@ class UserController extends Controller
     {
         $search = trim((string) $request->query('search'));
         $status = $request->query('status');
-        // ?requester=ID: only the users who belong to that account requester
+        // ?requester=ID: only the users who belong to that teacher
         $requester = $request->filled('requester') ? User::find($request->integer('requester')) : null;
+        $roles = Role::query()->orderBy('name')->pluck('name', 'key');
+        $role = is_string($request->query('role')) && ($request->query('role') === User::ROLE_USER || $roles->has($request->query('role')))
+            ? $request->query('role') : null;
 
         $users = User::query()
             ->withCount('emailAccounts')
             ->withSum('emailAccounts', 'quota_mb')
-            ->with('plan')
+            ->with(['plan', 'assignedRole'])
             ->when($search, fn ($query) => $query->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('email', 'like', "%{$search}%")
@@ -56,11 +60,12 @@ class UserController extends Controller
             ->when($status === 'suspended', fn ($query) => $query->where('is_active', false))
             ->when($status === 'expired', fn ($query) => $query->where('is_active', true)->where('expires_at', '<=', now()))
             ->when($requester, fn ($query) => $query->where('requester_id', $requester->id))
+            ->when($role, fn ($query) => $query->where('role', $role))
             ->latest()
             ->paginate(10)
             ->withQueryString();
 
-        return view('admin.users.index', compact('users', 'search', 'status', 'requester'));
+        return view('admin.users.index', compact('users', 'search', 'status', 'requester', 'roles', 'role'));
     }
 
     public function create(): View
@@ -163,7 +168,8 @@ class UserController extends Controller
             'templatesCount' => $user->emailTemplates()->count(),
             'recentActivity' => $user->activityLogs()->orderByDesc('created_at')->orderByDesc('id')->limit(8)->get(),
             'plans' => $this->plans(),
-            'requesters' => User::query()->where('role', User::ROLE_REQUESTER)->whereKeyNot($user->id)->orderBy('name')->get(['id', 'name', 'email']),
+            'roles' => Role::query()->orderBy('name')->get(),
+            'requesters' => User::query()->withRole()->whereKeyNot($user->id)->orderBy('name')->get(['id', 'name', 'email']),
             'members' => $user->requestedUsers()->orderBy('name')->get(['id', 'name', 'email']),
             'domains' => Domain::query()->orderBy('name')->get(['id', 'name', 'is_active']),
             'allowedDomainIds' => $user->requesterDomains()->pluck('domains.id')->all(),
@@ -242,31 +248,35 @@ class UserController extends Controller
         return redirect()->route('admin.users.index')->with('success', "User {$user->name} and their mailboxes were deleted.");
     }
 
-    /** Role: a "Teacher" (requester) may ask for new users with a mailbox (the admin approves them). */
+    /** The role: "user" (ordinary) or one of Admin > Roles, which says what they may do and see. */
     public function updateRole(Request $request, User $user): RedirectResponse
     {
-        $data = $request->validate(['role' => ['required', Rule::in(array_keys(User::ROLES))]]);
+        $data = $request->validate(
+            ['role' => ['required', 'string', Rule::in([User::ROLE_USER, ...Role::query()->pluck('key')])]],
+            ['role.in' => 'This role no longer exists.'],
+        );
 
         $user->forceFill(['role' => $data['role']])->save();
+        $user->unsetRelation('assignedRole');
 
         return back()->with('success', $user->isRequester()
-            ? "{$user->name} is now a teacher: they can ask for new users with a mailbox from their panel."
-            : "{$user->name} is an ordinary user again and can no longer ask for new accounts.");
+            ? "{$user->name} now has the role \"{$user->roleLabel()}\"."
+            : "{$user->name} is an ordinary user again and no longer sees other users.");
     }
 
     /**
-     * The account requester this user belongs to: that requester sees them
-     * under My Users, shares templates with them and asks for mailboxes for
-     * them. Moving a user to another requester (or to none) changes that.
+     * The teacher this user belongs to: they see the user under My Users, as
+     * far as their role allows. Moving the user to another one (or to none)
+     * changes that at once.
      */
     public function updateRequester(Request $request, User $user): RedirectResponse
     {
         $data = $request->validate([
             'requester_id' => ['nullable', 'integer', Rule::notIn([$user->id]),
-                Rule::exists('users', 'id')->where('role', User::ROLE_REQUESTER)],
+                Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', Role::query()->select('key')))],
         ], [
             'requester_id.not_in' => 'A user cannot belong to themselves.',
-            'requester_id.exists' => 'Choose a user who is a teacher.',
+            'requester_id.exists' => 'Choose a user who has a role, such as Teacher.',
         ]);
 
         $old = $user->requester;

@@ -16,6 +16,7 @@ use App\Http\Controllers\User\Marketing\ContactController;
 use App\Http\Controllers\User\Marketing\ContactImportController;
 use App\Http\Controllers\User\Marketing\EmailTemplateController;
 use App\Http\Controllers\User\Marketing\SavedAudienceController;
+use App\Http\Controllers\User\MyUserDataController;
 use App\Http\Controllers\User\MyUsersController;
 use App\Http\Controllers\User\PasswordController;
 use App\Http\Controllers\User\ProfileController;
@@ -89,19 +90,32 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
 
     Route::get('/storage', StorageController::class)->name('storage');
 
-    // "Teacher" role only: ask for a new user with a mailbox; the admin approves it.
+    // Roles such as "Teacher" (App\Models\Role): ask for a new user with a mailbox; the admin approves it.
     Route::middleware('can:request-accounts')->prefix('/account-requests')->name('account-requests.')->group(function () {
         Route::get('/', [AccountRequestController::class, 'index'])->name('index');
-        Route::get('/create', [AccountRequestController::class, 'create'])->name('create');
-        Route::post('/', [AccountRequestController::class, 'store'])->middleware('throttle:20,1,account-requests.store:')->name('store');
+        Route::get('/create', [AccountRequestController::class, 'create'])->middleware('can:users.request')->name('create');
+        Route::post('/', [AccountRequestController::class, 'store'])->middleware(['can:users.request', 'throttle:20,1,account-requests.store:'])->name('store');
     });
 
-    // "Teacher" role only: their users; share templates with them, ask for more mailboxes for them.
-    Route::middleware('can:request-accounts')->prefix('/my-users')->name('my-users.')->group(function () {
+    // The users who belong to them: what the role allows to do for them and to see of them.
+    Route::middleware('can:lead-users')->prefix('/my-users')->name('my-users.')->group(function () {
         Route::get('/', [MyUsersController::class, 'index'])->name('index');
-        Route::post('/templates', [MyUsersController::class, 'shareTemplate'])->middleware('throttle:20,1,my-users.templates:')->name('templates.share');
-        Route::get('/{member}/mailbox', [MyUsersController::class, 'createMailbox'])->whereNumber('member')->name('mailbox.create');
-        Route::post('/{member}/mailbox', [MyUsersController::class, 'storeMailbox'])->whereNumber('member')->middleware('throttle:20,1,my-users.mailbox:')->name('mailbox.store');
+        Route::post('/templates', [MyUsersController::class, 'shareTemplate'])->middleware(['can:templates.share', 'throttle:20,1,my-users.templates:'])->name('templates.share');
+        Route::get('/{member}/mailbox', [MyUsersController::class, 'createMailbox'])->whereNumber('member')->middleware('can:mailboxes.request')->name('mailbox.create');
+        Route::post('/{member}/mailbox', [MyUsersController::class, 'storeMailbox'])->whereNumber('member')->middleware(['can:mailboxes.request', 'throttle:20,1,my-users.mailbox:'])->name('mailbox.store');
+
+        Route::controller(MyUserDataController::class)->prefix('/{member}')->whereNumber(['member', 'template'])->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/contacts', 'contacts')->middleware('can:team.contacts')->name('contacts');
+            Route::middleware('can:team.templates')->group(function () {
+                Route::get('/templates', 'templates')->name('templates');
+                Route::get('/templates/{template}', 'template')->name('templates.show');
+                Route::get('/templates/{template}/preview', 'templatePreview')->name('templates.preview');
+            });
+            Route::get('/campaigns', 'campaigns')->middleware('can:team.campaigns')->name('campaigns');
+            Route::get('/activity', 'activity')->middleware('can:team.activity')->name('activity');
+            Route::get('/screen-time', 'screenTime')->middleware('can:team.screen-time')->name('screen-time');
+        });
     });
 
     // Screen time reports from public/js/screen-time.js (own pages only)

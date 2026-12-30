@@ -70,7 +70,7 @@
                                 <div class="empty-state">
                                     <i class="bi bi-person-plus"></i>
                                     {{ $status === \App\Models\AccountRequest::PENDING ? 'No requests are waiting.' : 'No requests here.' }}
-                                    <div class="small mt-1">To let a user send requests, open the user and turn on "Teacher".</div>
+                                    <div class="small mt-1">To let a user send requests, open the user and give them a role that allows it, such as "Teacher" (see <a href="{{ route('admin.roles.index') }}">Roles</a>).</div>
                                 </div>
                             </td>
                         </tr>

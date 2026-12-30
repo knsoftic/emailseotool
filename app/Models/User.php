@@ -28,16 +28,11 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasTwoFactor, Notifiable;
 
-    /** Ordinary user. */
+    /** Ordinary user: no role. Any other value of "role" is the key of an App\Models\Role. */
     public const ROLE_USER = 'user';
 
-    /** Shown as "Teacher". May also ask for new users with a mailbox (App\Models\AccountRequest); an admin approves them. */
-    public const ROLE_REQUESTER = 'requester';
-
-    public const ROLES = [
-        self::ROLE_USER => 'User',
-        self::ROLE_REQUESTER => 'Teacher',
-    ];
+    /** The "Teacher" role. */
+    public const ROLE_REQUESTER = Role::TEACHER;
 
     /**
      * @var array<string, mixed>
@@ -201,7 +196,7 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * New users this user asked for (requester role).
+     * New users and mailboxes this user asked for (App\Models\Role: users.request, mailboxes.request).
      *
      * @return HasMany<AccountRequest, $this>
      */
@@ -211,7 +206,7 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * The account requester this user belongs to (the admin can move them).
+     * The teacher (or user with another role) this user belongs to; the admin can move them.
      *
      * @return BelongsTo<User, $this>
      */
@@ -247,8 +242,8 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * Users who belong to this requester: they see them under My Users,
-     * share templates with them and ask for mailboxes for them.
+     * Users who belong to this one. What this one sees and does for them
+     * under My Users is set by the role.
      *
      * @return HasMany<User, $this>
      */
@@ -257,15 +252,41 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(User::class, 'requester_id');
     }
 
-    /** May ask for new users with a mailbox. */
+    /**
+     * The role with its permissions (Admin > Roles); null for an ordinary user.
+     *
+     * @return BelongsTo<Role, $this>
+     */
+    public function assignedRole(): BelongsTo
+    {
+        return $this->belongsTo(Role::class, 'role', 'key');
+    }
+
+    /** Has a role, such as "Teacher": users can belong to them. */
     public function isRequester(): bool
     {
-        return $this->role === self::ROLE_REQUESTER;
+        return $this->role !== self::ROLE_USER && $this->assignedRole !== null;
+    }
+
+    /** The user's role allows this (a name from Role::PERMISSIONS). */
+    public function may(string $permission): bool
+    {
+        return $this->isRequester() && $this->assignedRole->allows($permission);
     }
 
     public function roleLabel(): string
     {
-        return self::ROLES[$this->role] ?? self::ROLES[self::ROLE_USER];
+        return $this->isRequester() ? $this->assignedRole->name : 'User';
+    }
+
+    /**
+     * Users with a role: the ones other users can belong to.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeWithRole(Builder $query): void
+    {
+        $query->whereIn('role', Role::query()->select('key'));
     }
 
     /**

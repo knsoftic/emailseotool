@@ -50,6 +50,10 @@ The two are fully separate: a user account can never open the admin panel, and
 an admin login is not a user login. There is no public registration: only an
 admin creates users.
 
+Users can have a role, such as "Teacher" (Admin → Roles, table `roles`). `users.role` holds the
+role's key, `users.requester_id` the teacher a user belongs to. Each entry of `Role::PERMISSIONS`
+is a gate that the pages under `/my-users` ask for; a user who belongs to somebody else is always 404.
+
 ## 4. Mail flows
 
 ### Incoming (Ali on Gmail writes to usman@hunerio.com)

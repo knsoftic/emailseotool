@@ -6,7 +6,7 @@
     <div class="page-header">
         <div>
             <h1>Ask for a mailbox</h1>
-            <p>For {{ $member->name }} ({{ $member->email }}). The administrator reviews it first.</p>
+            <p>For {{ $member->name }}@can('team.email') ({{ $member->email }})@endcan. The administrator reviews it first.</p>
         </div>
         <a href="{{ route('my-users.index') }}" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Back
@@ -16,12 +16,14 @@
     <div class="alert alert-info d-flex gap-2" style="max-width: 820px">
         <i class="bi bi-key"></i>
         <div>
-            You do not choose a password. When the administrator approves it, the system makes the mailbox password and emails it to {{ $member->email }}.
-            {{ $member->name }} has {{ $member->email_accounts_count }} {{ \Illuminate\Support\Str::plural('mailbox', $member->email_accounts_count) }}{{ $member->mailbox_limit === null ? '' : ' of '.$member->mailbox_limit.' allowed' }}.
+            You do not choose a password. When the administrator approves it, the system makes the mailbox password and emails it to {{ auth()->user()->may('team.email') ? $member->email : $member->name }}.
+            @can('team.mailboxes')
+                {{ $member->name }} has {{ $member->email_accounts_count }} {{ \Illuminate\Support\Str::plural('mailbox', $member->email_accounts_count) }}{{ $member->mailbox_limit === null ? '' : ' of '.$member->mailbox_limit.' allowed' }}.
+            @endcan
         </div>
     </div>
 
-    @if ($member->mailbox_limit !== null && $member->email_accounts_count >= $member->mailbox_limit)
+    @if (auth()->user()->may('team.mailboxes') && $member->mailbox_limit !== null && $member->email_accounts_count >= $member->mailbox_limit)
         <div class="alert alert-warning d-flex gap-2" style="max-width: 820px">
             <i class="bi bi-exclamation-triangle"></i>
             <div>{{ $member->name }} already has all the mailboxes their plan allows. You can still ask; the administrator has to raise their limit before approving it.</div>

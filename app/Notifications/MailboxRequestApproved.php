@@ -22,7 +22,7 @@ class MailboxRequestApproved extends SystemNotification
         return $this->mail($notifiable, 'Mailbox created: '.$this->mailbox)
             ->line('Your request was approved. The mailbox **'.SystemMail::plain($this->mailbox)."** was added to {$name}'s account.")
             ->line($this->passwordEmailed
-                ? 'Its password was emailed to '.SystemMail::plain($this->user->email).'.'
+                ? 'Its password was emailed to '.($notifiable instanceof User && $notifiable->may('team.email') ? SystemMail::plain($this->user->email) : $name).'.'
                 : 'The administrator gives its password to '.$name.'.')
             ->action('See your users', route('my-users.index'));
     }

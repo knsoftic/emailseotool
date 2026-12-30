@@ -1979,6 +1979,17 @@ code {
     min-width: 0;
 }
 
+/* Admin > Roles: what a role allows, in two columns where there is room. */
+.role-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+    gap: .3rem 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: .9rem;
+}
+
 .switch-state {
     display: inline-block;
     margin-left: .35rem;

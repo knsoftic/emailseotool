@@ -41,9 +41,18 @@
                         <option value="expired" @selected($status === 'expired')>Expired</option>
                     </select>
                 </div>
+                <div class="col-sm-6 col-md-3 col-lg-2">
+                    <select name="role" class="form-select" aria-label="Role">
+                        <option value="">All roles</option>
+                        <option value="{{ \App\Models\User::ROLE_USER }}" @selected($role === \App\Models\User::ROLE_USER)>User (no role)</option>
+                        @foreach ($roles as $key => $name)
+                            <option value="{{ $key }}" @selected($role === $key)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div class="col-auto">
                     <button type="submit" class="btn btn-outline-secondary">Filter</button>
-                    @if ($search || $status)
+                    @if ($search || $status || $role)
                         <a href="{{ route('admin.users.index', array_filter(['requester' => $requester?->id])) }}" class="btn btn-link text-body-secondary">Clear</a>
                     @endif
                 </div>
@@ -71,7 +80,7 @@
                                     <div class="lh-sm">
                                         <a href="{{ route('admin.users.show', $user) }}" class="fw-semibold text-body text-decoration-none">{{ $user->name }}</a>
                                         @if ($user->isRequester())
-                                            <span class="badge text-bg-primary-subtle text-primary-emphasis ms-1" title="Can ask for new users with a mailbox"><i class="bi bi-mortarboard"></i> Teacher</span>
+                                            <span class="badge text-bg-primary-subtle text-primary-emphasis ms-1"><i class="bi {{ $user->assignedRole->icon() }}"></i> {{ $user->roleLabel() }}</span>
                                         @endif
                                         <div class="small text-body-secondary">{{ '@'.$user->username }} · {{ $user->email }}</div>
                                     </div>
@@ -117,7 +126,7 @@
                             <td colspan="6">
                                 <div class="empty-state">
                                     <i class="bi bi-people"></i>
-                                    {{ $search || $status || $requester ? 'No users match this filter.' : 'No users yet.' }}
+                                    {{ $search || $status || $requester || $role ? 'No users match this filter.' : 'No users yet.' }}
                                 </div>
                             </td>
                         </tr>

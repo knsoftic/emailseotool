@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\NicheController;
 use App\Http\Controllers\Admin\PasswordController;
 use App\Http\Controllers\Admin\PlanController;
 use App\Http\Controllers\Admin\RapidApiProviderController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\ScreenTimeController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserMarketingController;
@@ -54,6 +55,7 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
 
     // Users
     Route::patch('users/{user}/status', [UserController::class, 'toggleStatus'])->name('users.status');
+    Route::resource('roles', RoleController::class)->except('show');
     Route::patch('users/{user}/role', [UserController::class, 'updateRole'])->name('users.role');
     Route::patch('users/{user}/requester', [UserController::class, 'updateRequester'])->name('users.requester');
     Route::put('users/{user}/requester-domains', [UserController::class, 'updateRequesterDomains'])->name('users.requester-domains');

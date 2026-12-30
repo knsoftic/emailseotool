@@ -11,7 +11,7 @@
                     {{ $user->name }}
                     <x-status-badge :status="$user->status()" />
                     @if ($user->isRequester())
-                        <span class="badge text-bg-primary-subtle text-primary-emphasis"><i class="bi bi-mortarboard"></i> Teacher</span>
+                        <span class="badge text-bg-primary-subtle text-primary-emphasis"><i class="bi {{ $user->assignedRole->icon() }}"></i> {{ $user->roleLabel() }}</span>
                     @endif
                     @if ($user->is_beta_tester)
                         <span class="badge text-bg-warning"><i class="bi bi-rocket-takeoff"></i> Beta tester</span>
@@ -59,16 +59,27 @@
                         'action' => route('admin.users.status', $user),
                         'confirm' => $user->is_active ? 'Suspend '.$user->name.'? They are logged out and cannot log in.' : 'Activate '.$user->name.'? They can log in again.',
                     ])
-                    @include('admin.users._switch', [
-                        'id' => 'requester',
-                        'icon' => 'bi-mortarboard',
-                        'title' => 'Teacher',
-                        'help' => 'Can ask for new users with a mailbox from their panel; you approve each one.',
-                        'on' => $user->isRequester(),
-                        'action' => route('admin.users.role', $user),
-                        'fields' => ['role' => $user->isRequester() ? \App\Models\User::ROLE_USER : \App\Models\User::ROLE_REQUESTER],
-                        'confirm' => $user->isRequester() ? 'Make '.$user->name.' an ordinary user? They can no longer ask for new accounts.' : 'Make '.$user->name.' a teacher? They can ask for new users with a mailbox; you approve each one.',
-                    ])
+                    <div class="switch-row flex-wrap" id="role">
+                        <div @class(['switch-row-icon', 'is-on' => $user->isRequester()])><i class="bi {{ $user->assignedRole?->icon() ?? 'bi-person' }}" aria-hidden="true"></i></div>
+                        <div class="switch-row-text">
+                            <label for="user-role" class="fw-semibold">Role</label>
+                            <div class="small text-body-secondary">What a role may do and see is set under <a href="{{ route('admin.roles.index') }}">Roles</a>.</div>
+                        </div>
+                        <form method="POST" action="{{ route('admin.users.role', $user) }}" class="ms-auto">
+                            @csrf
+                            @method('PATCH')
+                            <div class="input-group input-group-sm has-validation">
+                                <select id="user-role" name="role" @class(['form-select', 'is-invalid' => $errors->has('role')])>
+                                    <option value="{{ \App\Models\User::ROLE_USER }}">User (no role)</option>
+                                    @foreach ($roles as $item)
+                                        <option value="{{ $item->key }}" @selected($user->role === $item->key)>{{ $item->name }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="btn btn-primary">Save</button>
+                                @error('role') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                            </div>
+                        </form>
+                    </div>
                     @include('admin.users._switch', [
                         'id' => 'beta',
                         'icon' => 'bi-rocket-takeoff',
@@ -176,7 +187,7 @@
                         @method('PATCH')
                         <label for="requester-id" class="form-label small fw-semibold mb-1"><i class="bi bi-people me-1"></i> Belongs to teacher</label>
                         @if ($requesters->isEmpty() && ! $user->requester)
-                            <p class="small text-body-secondary mb-0">{{ $user->isRequester() ? 'No other teachers yet.' : 'No teachers yet.' }} Turn on "Teacher" for a user first.</p>
+                            <p class="small text-body-secondary mb-0">{{ $user->isRequester() ? 'No other teachers yet.' : 'No teachers yet.' }} Give a user the role first.</p>
                         @else
                             <div class="input-group input-group-sm has-validation">
                                 <select id="requester-id" name="requester_id" @class(['form-select', 'is-invalid' => $errors->has('requester_id')])>
@@ -191,7 +202,7 @@
                                 <button type="submit" class="btn btn-primary">Move</button>
                                 @error('requester_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
-                            <div class="form-text">That teacher sees {{ $user->name }} under My Users, can share templates with them and ask for mailboxes for them.</div>
+                            <div class="form-text">Only that teacher sees {{ $user->name }} under My Users, as far as the role allows.</div>
                         @endif
                     </form>
 
@@ -210,7 +221,7 @@
         </div>
     </div>
 
-    @if ($user->isRequester())
+    @if ($user->may('users.request') || $user->may('mailboxes.request'))
         @php($domainScope = old('scope', $user->requester_all_domains ? 'all' : 'some'))
         @php($tickedDomains = array_map('intval', (array) old('domain_ids', $allowedDomainIds)))
         <div class="card mb-3" id="requester-domains">
