@@ -17,6 +17,7 @@ use App\Http\Controllers\User\Marketing\ContactImportController;
 use App\Http\Controllers\User\Marketing\EmailTemplateController;
 use App\Http\Controllers\User\Marketing\SavedAudienceController;
 use App\Http\Controllers\User\MyUserDataController;
+use App\Http\Controllers\User\MyUserMailController;
 use App\Http\Controllers\User\MyUsersController;
 use App\Http\Controllers\User\PasswordController;
 use App\Http\Controllers\User\ProfileController;
@@ -111,6 +112,11 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
                 Route::get('/templates', 'templates')->name('templates');
                 Route::get('/templates/{template}', 'template')->name('templates.show');
                 Route::get('/templates/{template}/preview', 'templatePreview')->name('templates.preview');
+            });
+            Route::controller(MyUserMailController::class)->prefix('/emails')->whereNumber(['account', 'uid', 'index'])->middleware('can:team.messages')->group(function () {
+                Route::get('/{account?}', 'index')->name('emails');
+                Route::get('/{account}/message/{uid}', 'show')->name('emails.show');
+                Route::get('/{account}/message/{uid}/attachment/{index}', 'attachment')->name('emails.attachment');
             });
             Route::get('/campaigns', 'campaigns')->middleware('can:team.campaigns')->name('campaigns');
             Route::get('/activity', 'activity')->middleware('can:team.activity')->name('activity');

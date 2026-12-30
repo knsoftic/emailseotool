@@ -29,7 +29,8 @@ class Role extends Model
         ],
         'Sees of their own users' => [
             'team.email' => ['Email and phone', 'The login email and the phone number.'],
-            'team.mailboxes' => ['Mailboxes', 'The mailbox addresses and how full they are. Never the emails in them.'],
+            'team.mailboxes' => ['Mailboxes', 'The mailbox addresses and how full they are.'],
+            'team.messages' => ['Read their emails', 'Every email they receive and send, with replies and attachments. Only for reading.'],
             'team.plan' => ['Plan and limits', 'The plan, its limits and the day the account ends.'],
             'team.numbers' => ['Email numbers', 'How many emails were sent and received.'],
             'team.contacts' => ['Contacts', 'The websites with their email addresses, prices and status.'],

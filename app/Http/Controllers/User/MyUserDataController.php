@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\User\Concerns\LeadsUsers;
 use App\Models\ActivityLog;
 use App\Models\EmailTemplate;
 use App\Models\User;
@@ -19,10 +20,12 @@ use Illuminate\View\View;
  * User panel, users with a role such as "Teacher": what they see of one of
  * their own users, read-only. Each page needs its permission from Admin >
  * Roles (the routes ask for it); a user who belongs to somebody else is
- * "not found" on every one of them.
+ * "not found" on every one of them. Their emails: MyUserMailController.
  */
 class MyUserDataController extends Controller
 {
+    use LeadsUsers;
+
     public function show(Request $request, User $member): View
     {
         $this->ensureMine($request, $member);
@@ -117,6 +120,7 @@ class MyUserDataController extends Controller
             'campaign.unsubscribed' => ! $me->may('team.contacts'),
             'campaign' => ! $me->may('team.campaigns'),
             'security' => ! $me->may('team.email'),
+            'mailbox' => ! $me->may('team.mailboxes'),
         ]));
 
         return $member->activityLogs()
@@ -129,11 +133,5 @@ class MyUserDataController extends Controller
             })
             ->orderByDesc('created_at')
             ->orderByDesc('id');
-    }
-
-    /** Only their own users; anyone else is "not found". */
-    private function ensureMine(Request $request, User $member): void
-    {
-        abort_unless((int) $member->requester_id === $request->user()->id, 404);
     }
 }

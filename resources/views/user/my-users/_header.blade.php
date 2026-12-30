@@ -2,6 +2,7 @@
 @php
     $tabs = array_filter([
         ['my-users.show', 'Overview', 'bi-person', true],
+        ['my-users.emails', 'Emails', 'bi-envelope', auth()->user()->may('team.messages')],
         ['my-users.contacts', 'Contacts', 'bi-person-lines-fill', auth()->user()->may('team.contacts')],
         ['my-users.templates', 'Templates', 'bi-file-earmark-richtext', auth()->user()->may('team.templates')],
         ['my-users.campaigns', 'Campaigns', 'bi-send', auth()->user()->may('team.campaigns')],

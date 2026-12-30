@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\MailboxPassword;
 use Database\Factories\EmailAccountFactory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -78,6 +79,20 @@ class EmailAccount extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(EmailLog::class);
+    }
+
+    /**
+     * What the mail server log says about an email this mailbox sent, by recipient.
+     *
+     * @return Collection<int, EmailLog>
+     */
+    public function deliveriesOf(string $messageId): Collection
+    {
+        return $messageId === '' ? new Collection : $this->logs()
+            ->where('direction', EmailLog::DIRECTION_OUT)
+            ->where('message_id', $messageId)
+            ->orderBy('to_email')
+            ->get();
     }
 
     /** Store a new password as a Dovecot SHA512-CRYPT hash (never in plain text). */

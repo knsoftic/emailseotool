@@ -22,11 +22,15 @@ final class SearchCriteria
         public readonly ?CarbonInterface $until = null,
         public readonly bool $flaggedOnly = false,
         public readonly bool $unreadOnly = false,
+        // Emails that answer another one (they carry its Message-ID).
+        public readonly bool $repliesOnly = false,
+        // Leave out emails from this address.
+        public readonly string $notFrom = '',
     ) {}
 
     public function isEmpty(): bool
     {
         return $this->text === '' && $this->from === '' && $this->subject === '' && $this->body === ''
-            && $this->since === null && $this->until === null && ! $this->flaggedOnly && ! $this->unreadOnly;
+            && $this->since === null && $this->until === null && ! $this->flaggedOnly && ! $this->unreadOnly && ! $this->repliesOnly && $this->notFrom === '';
     }
 }

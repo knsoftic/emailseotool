@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\User\Concerns\LeadsUsers;
 use App\Models\AccountRequest;
 use App\Models\Domain;
 use App\Models\EmailAccount;
@@ -25,6 +26,8 @@ use Illuminate\View\View;
  */
 class MyUsersController extends Controller
 {
+    use LeadsUsers;
+
     /** Local part of the mailbox, as in the admin panel. */
     private const LOCAL_PART_REGEX = '/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/';
 
@@ -138,11 +141,5 @@ class MyUsersController extends Controller
 
         return redirect()->route('my-users.index')
             ->with('success', "Template \"{$template->name}\" shared: ".implode(', ', $parts).'. They find it under Templates.');
-    }
-
-    /** Only the requester's own users; anyone else is "not found". */
-    private function ensureMine(Request $request, User $member): void
-    {
-        abort_unless((int) $member->requester_id === $request->user()->id, 404);
     }
 }

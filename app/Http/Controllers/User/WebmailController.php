@@ -4,7 +4,7 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmailAccount;
-use App\Models\EmailLog;
+use App\Services\Webmail\AttachmentResponse;
 use App\Services\Webmail\FolderInfo;
 use App\Services\Webmail\HtmlCleaner;
 use App\Services\Webmail\MailStoreFactory;
@@ -18,7 +18,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -125,11 +124,7 @@ class WebmailController extends Controller
 
         // Delivery results from the mail server log, for mail this mailbox sent.
         $deliveries = $current?->role === FolderInfo::ROLE_SENT && $message->messageId !== ''
-            ? EmailLog::where('email_account_id', $account->id)
-                ->where('direction', EmailLog::DIRECTION_OUT)
-                ->where('message_id', $message->messageId)
-                ->orderBy('to_email')
-                ->get()
+            ? $account->deliveriesOf($message->messageId)
             : null;
 
         return view('user.mail.show', [
@@ -161,23 +156,7 @@ class WebmailController extends Controller
             $store?->close();
         }
 
-        $type = $file['contentType'] ?: 'application/octet-stream';
-        $image = in_array($type, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true);
-        $inline = $image && $request->boolean('inline');
-        $fallback = Str::ascii($file['filename']) ?: 'attachment';
-
-        return response($file['contents'], 200, [
-            'Content-Type' => $inline ? $type : ($image ? $type : 'application/octet-stream'),
-            'Content-Length' => (string) strlen($file['contents']),
-            'Content-Disposition' => HeaderUtils::makeDisposition(
-                $inline ? HeaderUtils::DISPOSITION_INLINE : HeaderUtils::DISPOSITION_ATTACHMENT,
-                $file['filename'],
-                str_replace(['%', '/', '\\'], '_', $fallback),
-            ),
-            'X-Content-Type-Options' => 'nosniff',
-            'Content-Security-Policy' => "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return AttachmentResponse::make($file, $request->boolean('inline'));
     }
 
     /**

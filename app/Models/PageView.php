@@ -46,6 +46,8 @@ class PageView extends Model
         'my-users.index' => 'My Users',
         'my-users.show' => 'My Users: a user',
         'my-users.contacts' => 'My Users: contacts',
+        'my-users.emails' => 'My Users: emails',
+        'my-users.emails.show' => 'My Users: an email',
         'my-users.templates' => 'My Users: templates',
         'my-users.templates.show' => 'My Users: a template',
         'my-users.campaigns' => 'My Users: campaigns',

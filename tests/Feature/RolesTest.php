@@ -70,6 +70,7 @@ class RolesTest extends TestCase
     private function pages(User $of): array
     {
         return [
+            'team.messages' => route('my-users.emails', $of),
             'team.contacts' => route('my-users.contacts', $of),
             'team.templates' => route('my-users.templates', $of),
             'team.campaigns' => route('my-users.campaigns', $of),
@@ -109,7 +110,7 @@ class RolesTest extends TestCase
     {
         $this->allow(Role::permissionNames());
         $this->actingAs($this->teacher)->get(route('my-users.show', $this->student))->assertOk()
-            ->assertSeeInOrder(['Overview', 'Contacts', 'Templates', 'Campaigns', 'Activity', 'Screen time'])
+            ->assertSeeInOrder(['Overview', 'Emails', 'Contacts', 'Templates', 'Campaigns', 'Activity', 'Screen time'])
             ->assertSee('sarabox@hunario.com')->assertSee('Emails sent in all')->assertSee('Account ends')->assertSee('Logged in')
             ->assertDontSee('Opened by the office');
         $this->get(route('my-users.contacts', $this->student))->assertSee('contact-site.test');

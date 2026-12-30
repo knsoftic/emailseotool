@@ -357,6 +357,8 @@ class FakeMailStore implements MailStore
                     && ($search->body === '' || stripos($content, $search->body) !== false)
                     && (! $search->flaggedOnly || $m['flagged'])
                     && (! $search->unreadOnly || ! $m['seen'])
+                    && (! $search->repliesOnly || $m['inReplyTo'] !== null)
+                    && ($search->notFrom === '' || stripos($m['fromEmail'], $search->notFrom) === false)
                     && ($search->since === null || $m['date'] >= $search->since)
                     && ($search->until === null || $m['date'] < $search->until->copy()->addDay())
                 );

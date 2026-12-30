@@ -63,6 +63,11 @@
                                 <a href="{{ route('my-users.show', $member) }}" class="btn btn-sm btn-outline-secondary">
                                     <i class="bi bi-eye me-1"></i> View<span class="visually-hidden"> {{ $member->name }}</span>
                                 </a>
+                                @can('team.messages')
+                                    <a href="{{ route('my-users.emails', $member) }}" class="btn btn-sm btn-outline-secondary">
+                                        <i class="bi bi-envelope me-1"></i> Emails<span class="visually-hidden"> of {{ $member->name }}</span>
+                                    </a>
+                                @endcan
                                 @can('mailboxes.request')
                                     <a href="{{ route('my-users.mailbox.create', $member) }}" class="btn btn-sm btn-outline-primary">
                                         <i class="bi bi-envelope-plus me-1"></i> Ask for a mailbox

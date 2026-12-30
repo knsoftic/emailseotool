@@ -18,6 +18,7 @@ class ActivityLog extends Model
         'contact' => 'Contacts',
         'template' => 'Templates',
         'security' => 'Security',
+        'mailbox' => 'Mailboxes read by teachers',
     ];
 
     protected $fillable = ['action', 'description', 'by_admin'];
@@ -44,6 +45,7 @@ class ActivityLog extends Model
             str_starts_with($this->action, 'contact') => 'bi-person-lines-fill',
             str_starts_with($this->action, 'template') => 'bi-file-earmark-richtext',
             str_starts_with($this->action, 'security') => 'bi-shield-lock',
+            str_starts_with($this->action, 'mailbox') => 'bi-envelope-open',
             default => 'bi-activity',
         };
     }

@@ -89,7 +89,12 @@
                                             <span class="badge text-bg-secondary ms-1">Off</span>
                                         @endunless
                                     </span>
-                                    <span class="text-body-secondary">{{ Format::bytes((int) $account->used_bytes) }} of {{ Format::megabytes($account->quota_mb) }}</span>
+                                    <span class="text-body-secondary">
+                                        {{ Format::bytes((int) $account->used_bytes) }} of {{ Format::megabytes($account->quota_mb) }}
+                                        @if ($me->may('team.messages'))
+                                            <a href="{{ route('my-users.emails', [$member, $account->id]) }}" class="ms-2 fw-semibold">Emails<span class="visually-hidden"> of {{ $account->email }}</span></a>
+                                        @endif
+                                    </span>
                                 </li>
                             @endforeach
                         </ul>

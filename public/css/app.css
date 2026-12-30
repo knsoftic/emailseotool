@@ -1284,6 +1284,8 @@ code {
     font-size: .925rem;
 }
 
+/* Only for reading (My Users > Emails): no checkbox. */
+.mail-row-plain { grid-template-columns: 1.25rem minmax(110px, 200px) minmax(0, 1fr) auto auto; }
 .mail-row:hover { background: var(--bs-tertiary-bg); }
 .mail-row.unread { background: var(--card-bg); }
 .mail-row.unread .mail-sender,
@@ -1355,6 +1357,7 @@ code {
         grid-template-areas: "check star sender date" "check star line line";
         row-gap: .15rem;
     }
+    .mail-row-plain { grid-template-columns: 1.25rem minmax(0, 1fr) auto; grid-template-areas: "star sender date" "star line line"; }
     .mail-row > .mail-check { grid-area: check; }
     .mail-row > .mail-star { grid-area: star; }
     .mail-row > .mail-sender { grid-area: sender; }

@@ -54,6 +54,11 @@ Users can have a role, such as "Teacher" (Admin → Roles, table `roles`). `user
 role's key, `users.requester_id` the teacher a user belongs to. Each entry of `Role::PERMISSIONS`
 is a gate that the pages under `/my-users` ask for; a user who belongs to somebody else is always 404.
 
+With `team.messages` ("Read their emails") a teacher reads the mailboxes of their own users under
+`/my-users/{user}/emails` (`MyUserMailController`). It is only for reading: emails stay unread for
+their owner. Drafts, Trash and the emails this panel wrote itself (new passwords, login links) stay
+closed, also for the search. The activity log says who read which mailbox, once an hour per mailbox.
+
 ## 4. Mail flows
 
 ### Incoming (Ali on Gmail writes to usman@hunerio.com)

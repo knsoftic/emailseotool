@@ -9,6 +9,7 @@ use DirectoryTree\ImapEngine\Connection\Responses\Data\ListData;
 use DirectoryTree\ImapEngine\Connection\Responses\Data\ResponseCodeData;
 use DirectoryTree\ImapEngine\Connection\Tokens\Atom;
 use DirectoryTree\ImapEngine\Enums\ImapFlag;
+use DirectoryTree\ImapEngine\Enums\ImapSearchKey;
 use DirectoryTree\ImapEngine\Exceptions\ImapCommandException;
 use DirectoryTree\ImapEngine\Exceptions\ImapConnectionException;
 use DirectoryTree\ImapEngine\Folder;
@@ -653,6 +654,13 @@ class ImapMailStore implements MailStore
         }
         if ($search->unreadOnly) {
             $query->unseen();
+        }
+        if ($search->repliesOnly) {
+            // An empty text finds every email that has the header (RFC 3501).
+            $query->header('In-Reply-To', '');
+        }
+        if ($search->notFrom !== '') {
+            $query->whereNot(ImapSearchKey::From, $search->notFrom);
         }
     }
 
