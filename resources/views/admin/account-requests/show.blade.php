@@ -110,7 +110,7 @@
                                 <li>{{ $problem }}</li>
                             @endforeach
                         </ul>
-                        <div class="small mt-1">{{ $forMailbox && $target ? 'Fix this first (for example give them a bigger plan), or reject it.' : 'Reject it; the requester can send a new one.' }}</div>
+                        <div class="small mt-1">{{ $forMailbox && $target ? 'Fix this first (for example give them a bigger plan), or reject it.' : 'Reject it; the teacher can send a new one.' }}</div>
                     </div>
                 @elseif ($forMailbox)
                     <div class="card mb-3">
@@ -119,7 +119,7 @@
                             <form method="POST" action="{{ route('admin.account-requests.approve', $accountRequest) }}"
                                   data-confirm="Create the mailbox {{ $accountRequest->mailbox }} for {{ $accountRequest->name }} and email them its password?">
                                 @csrf
-                                <p class="small text-body-secondary">The system makes the mailbox password and emails it to {{ $accountRequest->email }} only. The requester is told it was created.</p>
+                                <p class="small text-body-secondary">The system makes the mailbox password and emails it to {{ $accountRequest->email }} only. The teacher is told it was created.</p>
                                 <button type="submit" class="btn btn-success w-100"><i class="bi bi-check-circle me-1"></i> Approve and create mailbox</button>
                             </form>
                         </div>
@@ -139,7 +139,7 @@
                                     @endforeach
                                 </select>
                                 @error('plan_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                                <div class="form-text mb-3">The system makes the login password and the mailbox password and emails them to {{ $accountRequest->email }} and to the requester.</div>
+                                <div class="form-text mb-3">The system makes the login password and the mailbox password and emails them to {{ $accountRequest->email }} and to the teacher.</div>
                                 <button type="submit" class="btn btn-success w-100"><i class="bi bi-check-circle me-1"></i> Approve and create</button>
                             </form>
                         </div>
@@ -150,9 +150,9 @@
                     <div class="card-header">Reject</div>
                     <div class="card-body">
                         <form method="POST" action="{{ route('admin.account-requests.reject', $accountRequest) }}"
-                              data-confirm="Reject this request? The requester is told by email.">
+                              data-confirm="Reject this request? The teacher is told by email.">
                             @csrf
-                            <label for="reject_reason" class="form-label">Reason <span class="text-body-secondary">(optional, sent to the requester)</span></label>
+                            <label for="reject_reason" class="form-label">Reason <span class="text-body-secondary">(optional, sent to the teacher)</span></label>
                             <textarea id="reject_reason" name="reject_reason" rows="2" maxlength="500" @class(['form-control mb-3', 'is-invalid' => $errors->has('reject_reason')])>{{ old('reject_reason') }}</textarea>
                             <button type="submit" class="btn btn-outline-danger w-100"><i class="bi bi-x-circle me-1"></i> Reject</button>
                         </form>

@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::useBootstrapFive();
 
-        // Users with the "Account requester" role may ask for new users with a mailbox.
+        // Users with the "Teacher" role may ask for new users with a mailbox.
         Gate::define('request-accounts', fn (User $user) => $user->isRequester());
 
         // Screen time: every page of the user panel gets a record that its

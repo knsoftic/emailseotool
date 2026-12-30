@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Admin panel: new users asked for by users with the "Account requester"
+ * Admin panel: new users asked for by users with the "Teacher"
  * role. Approving creates the user and their mailbox with generated
  * passwords and emails the details to both.
  */

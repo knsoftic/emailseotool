@@ -90,7 +90,7 @@ Route::middleware(['auth:admin', 'active:admin'])->group(function () {
 
     Route::resource('domains', DomainController::class);
 
-    // New users asked for by account requesters: approve (creates user + mailbox) or reject
+    // New users asked for by teachers: approve (creates user + mailbox) or reject
     Route::get('account-requests', [AccountRequestController::class, 'index'])->name('account-requests.index');
     Route::get('account-requests/{accountRequest}', [AccountRequestController::class, 'show'])->whereNumber('accountRequest')->name('account-requests.show');
     Route::post('account-requests/{accountRequest}/approve', [AccountRequestController::class, 'approve'])->whereNumber('accountRequest')->name('account-requests.approve');

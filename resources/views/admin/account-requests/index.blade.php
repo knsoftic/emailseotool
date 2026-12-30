@@ -6,7 +6,7 @@
     <div class="page-header">
         <div>
             <h1>Account Requests</h1>
-            <p>New users with a mailbox, and more mailboxes for their users, asked for by account requesters. Approving creates them with generated passwords and emails the details.</p>
+            <p>New users with a mailbox, and more mailboxes for their users, asked for by teachers. Approving creates them with generated passwords and emails the details.</p>
         </div>
     </div>
 
@@ -70,7 +70,7 @@
                                 <div class="empty-state">
                                     <i class="bi bi-person-plus"></i>
                                     {{ $status === \App\Models\AccountRequest::PENDING ? 'No requests are waiting.' : 'No requests here.' }}
-                                    <div class="small mt-1">To let a user send requests, open the user and set their role to "Account requester".</div>
+                                    <div class="small mt-1">To let a user send requests, open the user and turn on "Teacher".</div>
                                 </div>
                             </td>
                         </tr>

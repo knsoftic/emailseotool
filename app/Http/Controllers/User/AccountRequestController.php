@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * User panel, "Account requester" role only: ask for a new user with a
+ * User panel, "Teacher" role only: ask for a new user with a
  * mailbox. The admin approves it; the system then creates both with
  * generated passwords and emails the details to the requester and the new
  * user. Requesters never choose a password.

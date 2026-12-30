@@ -271,7 +271,7 @@ class AccountRequestReviewer
         $problems = $this->problems($request);
 
         if ($problems !== []) {
-            throw ValidationException::withMessages(['request' => implode(' ', $problems).' Reject this request; the requester can send a new one.']);
+            throw ValidationException::withMessages(['request' => implode(' ', $problems).' Reject this request; the teacher can send a new one.']);
         }
     }
 }

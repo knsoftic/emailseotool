@@ -31,12 +31,12 @@ class User extends Authenticatable implements MustVerifyEmail
     /** Ordinary user. */
     public const ROLE_USER = 'user';
 
-    /** May also ask for new users with a mailbox (App\Models\AccountRequest); an admin approves them. */
+    /** Shown as "Teacher". May also ask for new users with a mailbox (App\Models\AccountRequest); an admin approves them. */
     public const ROLE_REQUESTER = 'requester';
 
     public const ROLES = [
         self::ROLE_USER => 'User',
-        self::ROLE_REQUESTER => 'Account requester',
+        self::ROLE_REQUESTER => 'Teacher',
     ];
 
     /**

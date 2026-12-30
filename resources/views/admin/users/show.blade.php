@@ -11,7 +11,7 @@
                     {{ $user->name }}
                     <x-status-badge :status="$user->status()" />
                     @if ($user->isRequester())
-                        <span class="badge text-bg-primary-subtle text-primary-emphasis"><i class="bi bi-person-plus"></i> Account requester</span>
+                        <span class="badge text-bg-primary-subtle text-primary-emphasis"><i class="bi bi-mortarboard"></i> Teacher</span>
                     @endif
                     @if ($user->is_beta_tester)
                         <span class="badge text-bg-warning"><i class="bi bi-rocket-takeoff"></i> Beta tester</span>
@@ -61,13 +61,13 @@
                     ])
                     @include('admin.users._switch', [
                         'id' => 'requester',
-                        'icon' => 'bi-person-plus',
-                        'title' => 'Account requester',
+                        'icon' => 'bi-mortarboard',
+                        'title' => 'Teacher',
                         'help' => 'Can ask for new users with a mailbox from their panel; you approve each one.',
                         'on' => $user->isRequester(),
                         'action' => route('admin.users.role', $user),
                         'fields' => ['role' => $user->isRequester() ? \App\Models\User::ROLE_USER : \App\Models\User::ROLE_REQUESTER],
-                        'confirm' => $user->isRequester() ? 'Make '.$user->name.' an ordinary user? They can no longer ask for new accounts.' : 'Make '.$user->name.' an account requester? They can ask for new users with a mailbox; you approve each one.',
+                        'confirm' => $user->isRequester() ? 'Make '.$user->name.' an ordinary user? They can no longer ask for new accounts.' : 'Make '.$user->name.' a teacher? They can ask for new users with a mailbox; you approve each one.',
                     ])
                     @include('admin.users._switch', [
                         'id' => 'beta',
@@ -174,15 +174,15 @@
                     <form method="POST" action="{{ route('admin.users.requester', $user) }}" class="action-box" id="requester-form">
                         @csrf
                         @method('PATCH')
-                        <label for="requester-id" class="form-label small fw-semibold mb-1"><i class="bi bi-people me-1"></i> Belongs to requester</label>
+                        <label for="requester-id" class="form-label small fw-semibold mb-1"><i class="bi bi-people me-1"></i> Belongs to teacher</label>
                         @if ($requesters->isEmpty() && ! $user->requester)
-                            <p class="small text-body-secondary mb-0">No account requesters yet. Turn on "Account requester" for a user first.</p>
+                            <p class="small text-body-secondary mb-0">{{ $user->isRequester() ? 'No other teachers yet.' : 'No teachers yet.' }} Turn on "Teacher" for a user first.</p>
                         @else
                             <div class="input-group input-group-sm has-validation">
                                 <select id="requester-id" name="requester_id" @class(['form-select', 'is-invalid' => $errors->has('requester_id')])>
-                                    <option value="">No requester</option>
+                                    <option value="">No teacher</option>
                                     @if ($user->requester && ! $requesters->contains('id', $user->requester->id))
-                                        <option value="{{ $user->requester->id }}" selected disabled>{{ $user->requester->name }} (no longer a requester)</option>
+                                        <option value="{{ $user->requester->id }}" selected disabled>{{ $user->requester->name }} (no longer a teacher)</option>
                                     @endif
                                     @foreach ($requesters as $item)
                                         <option value="{{ $item->id }}" @selected((string) old('requester_id', $user->requester_id) === (string) $item->id)>{{ $item->name }} · {{ $item->email }}</option>
@@ -191,7 +191,7 @@
                                 <button type="submit" class="btn btn-primary">Move</button>
                                 @error('requester_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
                             </div>
-                            <div class="form-text">That requester sees {{ $user->name }} under My Users, can share templates with them and ask for mailboxes for them.</div>
+                            <div class="form-text">That teacher sees {{ $user->name }} under My Users, can share templates with them and ask for mailboxes for them.</div>
                         @endif
                     </form>
 
@@ -285,7 +285,7 @@
                                 <span class="text-body-secondary">None (limits set by hand)</span>
                             @endif
                         </dd>
-                        <dt class="col-5 fw-normal text-body-secondary">Requester</dt>
+                        <dt class="col-5 fw-normal text-body-secondary">Teacher</dt>
                         <dd class="col-7">
                             @if ($user->requester)
                                 <a href="{{ route('admin.users.show', $user->requester) }}">{{ $user->requester->name }}</a>

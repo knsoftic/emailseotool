@@ -120,7 +120,7 @@
                     @include('partials.theme-toggle')
                     @include('partials.account-menu', [
                         'account' => $user,
-                        'role' => 'User',
+                        'role' => $user->roleLabel(),
                         'passwordRoute' => route('password.edit'),
                         'logoutRoute' => route('logout'),
                     ])

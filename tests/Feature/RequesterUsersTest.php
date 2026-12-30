@@ -63,7 +63,7 @@ class RequesterUsersTest extends TestCase
         $theirs->forceFill(['requester_id' => $otherRequester->id])->save();
         EmailAccount::factory()->create(['user_id' => $this->member->id, 'domain_id' => $this->domain->id, 'local_part' => 'sara']);
 
-        $this->actingAs($this->requester)->get('/')->assertSee('My Users');
+        $this->actingAs($this->requester)->get('/')->assertSee('My Users')->assertSee('>Teacher</span>', false);
         $this->actingAs($this->requester)->get(route('my-users.index'))->assertOk()
             ->assertSee('Sara Khan')->assertSee('sara@hunario.com')
             ->assertDontSee('Other Person')->assertDontSee('Someone Else');
@@ -71,7 +71,7 @@ class RequesterUsersTest extends TestCase
         // Not their user: not found. Ordinary users: no access at all.
         $this->actingAs($this->requester)->get(route('my-users.mailbox.create', $theirs))->assertNotFound();
         $this->actingAs($this->member)->get(route('my-users.index'))->assertForbidden();
-        $this->actingAs($this->member)->get('/')->assertDontSee('My Users');
+        $this->actingAs($this->member)->get('/')->assertDontSee('My Users')->assertDontSee('>Teacher</span>', false);
         $this->actingAs($stranger)->post(route('my-users.templates.share'), [])->assertForbidden();
     }
 
@@ -201,7 +201,7 @@ class RequesterUsersTest extends TestCase
         $ordinary = User::factory()->create();
 
         $this->actingAs($this->admin, 'admin')->get(route('admin.users.show', $this->member))->assertOk()
-            ->assertSee('Belongs to requester')->assertSee('Hina Lead');
+            ->assertSee('Belongs to teacher')->assertSee('Hina Lead');
         $this->actingAs($this->admin, 'admin')->get(route('admin.users.show', $this->requester))->assertSee('1 user');
         $this->actingAs($this->admin, 'admin')->get(route('admin.users.index', ['requester' => $this->requester->id]))
             ->assertSee('Sara Khan')->assertDontSee('Hina Lead');

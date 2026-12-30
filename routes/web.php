@@ -89,14 +89,14 @@ Route::middleware(['auth', 'active', 'email.confirmed'])->group(function () {
 
     Route::get('/storage', StorageController::class)->name('storage');
 
-    // "Account requester" role only: ask for a new user with a mailbox; the admin approves it.
+    // "Teacher" role only: ask for a new user with a mailbox; the admin approves it.
     Route::middleware('can:request-accounts')->prefix('/account-requests')->name('account-requests.')->group(function () {
         Route::get('/', [AccountRequestController::class, 'index'])->name('index');
         Route::get('/create', [AccountRequestController::class, 'create'])->name('create');
         Route::post('/', [AccountRequestController::class, 'store'])->middleware('throttle:20,1,account-requests.store:')->name('store');
     });
 
-    // "Account requester" role only: their users; share templates with them, ask for more mailboxes for them.
+    // "Teacher" role only: their users; share templates with them, ask for more mailboxes for them.
     Route::middleware('can:request-accounts')->prefix('/my-users')->name('my-users.')->group(function () {
         Route::get('/', [MyUsersController::class, 'index'])->name('index');
         Route::post('/templates', [MyUsersController::class, 'shareTemplate'])->middleware('throttle:20,1,my-users.templates:')->name('templates.share');

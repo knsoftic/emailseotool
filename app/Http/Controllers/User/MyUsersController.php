@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * User panel, "Account requester" role only: the users who belong to the
+ * User panel, "Teacher" role only: the users who belong to the
  * requester (asked for by them, or moved to them by the admin). The
  * requester shares their templates with them and asks for more mailboxes
  * for them; the admin approves each mailbox.
