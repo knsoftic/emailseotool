@@ -25,7 +25,7 @@
             box: box,
             from: +box.dataset.from,
             until: +box.dataset.until,
-            pace: +box.dataset.pace,
+            due: box.dataset.queueRun === 'send' ? 'trying now' : 'any moment now',
             // The server's clock counts, not this computer's.
             ahead: Date.now() / 1000 - box.dataset.now,
         };
@@ -52,11 +52,11 @@
         var percent = run.until > run.from ? Math.min(100, Math.max(0, (now - run.from) / (run.until - run.from) * 100)) : 100;
         var bar = run.box.querySelector('[data-queue-bar]');
 
-        run.box.querySelector('[data-queue-left]').textContent = left > 0 ? 'in ' + span(left) : 'any moment now';
+        run.box.querySelector('[data-queue-left]').textContent = left > 0 ? 'in ' + span(left) : run.due;
         bar.style.width = percent + '%';
         bar.parentNode.setAttribute('aria-valuenow', Math.round(percent));
         run.box.querySelectorAll('[data-queue-step]').forEach(function (step) {
-            step.textContent = 'in ' + span(left + run.pace * step.dataset.queueStep);
+            step.textContent = 'in ' + span(Math.max(0, Math.ceil(step.dataset.queueStep - now)));
         });
     }
 

@@ -152,19 +152,50 @@ class MailQueue
     }
 
     /**
-     * How long the line needs at the pace of the last emails, if no new ones
-     * come. Null while port 25 is closed: then nobody can say.
+     * The next tries, soonest first: about when each is through, and whether the
+     * email was tried before. Empty while nothing goes out.
+     *
+     * @return list<array{at: int, again: bool}>
+     */
+    public function nextTries(): array
+    {
+        $status = $this->status();
+        if ($status === null || $this->isStale() || $status['queue']['total'] === 0 || $status['line']['paused'] || $status['line']['port'] === 'closed') {
+            return [];
+        }
+
+        // An agent from before it reported them: one pace after the last try.
+        return $status['next'] ?? [['at' => ($status['latest'][0]['at'] ?? $status['at']) + $this->pace(), 'again' => false]];
+    }
+
+    /** Seconds from one email to the next, as measured on the last ones. */
+    public function pace(): int
+    {
+        $status = $this->status();
+
+        return max(1, (int) ($status['pace'] ?? ($status['speed']['delay'] ?? 0) + 5));
+    }
+
+    /** Waiting emails that were tried already; Postfix tries them again on its own times. */
+    public function triedBefore(): int
+    {
+        return min((int) ($this->status()['queue']['again'] ?? 0), (int) ($this->status()['queue']['total'] ?? 0));
+    }
+
+    /**
+     * How long the line needs for the emails not tried yet, at the pace of the
+     * last ones, if no new ones come. Null when there are none, and while port 25
+     * is closed: then nobody can say.
      */
     public function minutesLeft(): ?int
     {
         $status = $this->status();
-        if ($status === null || $this->isStale() || $status['queue']['total'] === 0 || $status['line']['port'] !== 'open' || $status['line']['paused']) {
+        $new = ($status['queue']['total'] ?? 0) - $this->triedBefore();
+        if ($new === 0 || $this->isStale() || $status['line']['port'] !== 'open' || $status['line']['paused']) {
             return null;
         }
 
-        $pace = $status['pace'] ?? $status['speed']['delay'] + 5; // seconds from one email to the next
-
-        return (int) ceil($status['queue']['total'] * $pace / 60);
+        return (int) ceil($new * $this->pace() / 60);
     }
 
     /**
@@ -184,7 +215,7 @@ class MailQueue
     /**
      * Waiting emails sent from this panel's domains, oldest first.
      *
-     * @return Collection<int, array{id: string, at: Carbon, from: string, to: list<string>, recipients: int, tried: bool, reason: string}>
+     * @return Collection<int, array{id: string, at: Carbon, from: string, to: list<string>, recipients: int, next: Carbon|null, tried: bool, reason: string}>
      */
     public function messages(?string $domain = null): Collection
     {
@@ -202,6 +233,8 @@ class MailQueue
                 'from' => $m['from'],
                 'to' => $m['to'],
                 'recipients' => $m['recipients'],
+                // About when its next try is through.
+                'next' => isset($m['next']) && ! $this->isStale() ? Carbon::createFromTimestamp($m['next']) : null,
             ] + $this->explain((string) $m['reason']))
             ->values();
     }
@@ -212,10 +245,10 @@ class MailQueue
         return match (true) {
             $reason === '' => ['tried' => false, 'reason' => 'Waiting for its turn.'],
             str_contains($reason, 'deferred transport') => ['tried' => false, 'reason' => 'Waiting: the line is paused until port 25 opens.'],
-            (bool) preg_match('/:25: .*(timed out|unreachable|No route)/', $reason) => ['tried' => true, 'reason' => 'Tried: port 25 gave no answer. It is tried again.'],
-            str_contains($reason, 'Connection refused') => ['tried' => true, 'reason' => 'Tried: the receiving server refused the connection. It is tried again.'],
-            (bool) preg_match('/Host or domain name not found|Name service error/', $reason) => ['tried' => true, 'reason' => 'Tried: the domain of this address was not found. It is tried again.'],
-            default => ['tried' => true, 'reason' => 'Tried, and tried again later: '.Str::limit($reason, 160)],
+            (bool) preg_match('/:25: .*(timed out|unreachable|No route)/', $reason) => ['tried' => true, 'reason' => 'Tried: port 25 gave no answer.'],
+            str_contains($reason, 'Connection refused') => ['tried' => true, 'reason' => 'Tried: the receiving server refused the connection.'],
+            (bool) preg_match('/Host or domain name not found|Name service error/', $reason) => ['tried' => true, 'reason' => 'Tried: the domain of this address was not found.'],
+            default => ['tried' => true, 'reason' => 'Tried, not taken yet: '.Str::limit($reason, 160)],
         };
     }
 

@@ -51,7 +51,7 @@
             ['Port 25 (outgoing)', $portLabel, $portText, $portIcon, $portColor],
             ['Speed', $speed === null ? 'No limit' : $speed.'/min',
                 $speedPending ? 'The new speed starts within a minute.' : ($minutesLeft !== null
-                    ? 'Empty in about '.Format::duration($minutesLeft * 60).', if no new emails come.'
+                    ? ($triedBefore > 0 ? 'New emails are out in about ' : 'Empty in about ').Format::duration($minutesLeft * 60).', if no more come.'
                     : number_format($sent['ten_minutes']).' went out in the last 10 minutes'), 'bi-speedometer2', 'info'],
             ['Sent in the last hour', number_format($sent['hour']), 'Today: '.number_format($sent['today']), 'bi-send', 'primary'],
         ] as [$label, $value, $sub, $icon, $color])

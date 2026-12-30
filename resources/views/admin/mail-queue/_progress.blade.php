@@ -1,19 +1,19 @@
 @use('App\Support\Format')
 
 {{--
-    The line at work: when the next email goes, or while port 25 is closed, when it is tested again.
+    The line at work: when the next email goes or is tried again (times from Postfix, by
+    deploy/mail-queue-agent.py), or while port 25 is closed, when it is tested again.
     The server renders the state; public/js/mail-queue.js moves the bar and the times every second.
 --}}
 @php
     $latest = $status['latest'] ?? [];
-    $pace = max(1, (int) ($status['pace'] ?? $status['speed']['delay'] + 5));
     $now = now()->timestamp;
-    $sending = ! $stale && $total > 0 && ! $line['paused'] && $line['port'] !== 'closed';
+    $sending = $nextTries !== [];
     $waiting = ! $stale && $line['port'] === 'closed' && $line['next_test'] !== null;
 
-    // The next email leaves one pace after the last try.
-    $from = $sending ? ($latest[0]['at'] ?? $now) : ($line['wait_from'] ?? $line['paused_since'] ?? $now);
-    $until = $sending ? $from + $pace : ($line['next_test'] ?? $now);
+    $from = $sending ? min($latest[0]['at'] ?? $now, $now) : ($line['wait_from'] ?? $line['paused_since'] ?? $now);
+    $until = $sending ? $nextTries[0]['at'] : ($line['next_test'] ?? $now);
+    $again = $sending && $nextTries[0]['again'];
     $left = max(0, $until - $now);
     $percent = $until > $from ? min(100, max(0, round(($now - $from) / ($until - $from) * 100, 1))) : 100;
     $span = fn (int $s) => $s < 60 ? $s.' s' : ($s < 3600 ? intdiv($s, 60).' min '.str_pad((string) ($s % 60), 2, '0', STR_PAD_LEFT).' s' : Format::duration($s));
@@ -23,11 +23,11 @@
 <div class="row g-3 mb-3">
     <div class="col-xl-7">
         <div class="card h-100">
-            <div class="card-body queue-progress" @if ($sending || $waiting) data-queue-run="{{ $sending ? 'send' : 'test' }}" data-now="{{ $now }}" data-from="{{ $from }}" data-until="{{ $until }}" data-pace="{{ $pace }}" @endif>
+            <div class="card-body queue-progress" @if ($sending || $waiting) data-queue-run="{{ $sending ? 'send' : 'test' }}" data-now="{{ $now }}" data-from="{{ $from }}" data-until="{{ $until }}" @endif>
                 <div class="d-flex justify-content-between align-items-baseline gap-3 mb-2">
                     <span class="fw-semibold">
                         @if ($sending)
-                            <span class="queue-dot" aria-hidden="true"></span>Sending: next email
+                            <span class="queue-dot" aria-hidden="true"></span>{{ $again ? 'Next try' : 'Sending: next email' }}
                         @elseif ($waiting)
                             Port 25 is closed: next test
                         @elseif ($total === 0)
@@ -37,24 +37,35 @@
                         @endif
                     </span>
                     @if ($sending || $waiting)
-                        <span class="queue-left tabular" data-queue-left>{{ $left > 0 ? 'in '.$span($left) : 'any moment now' }}</span>
+                        <span class="queue-left tabular" data-queue-left>{{ $left > 0 ? 'in '.$span($left) : ($sending ? 'trying now' : 'any moment now') }}</span>
                     @endif
                 </div>
 
                 @if ($sending || $waiting)
-                    <div class="progress queue-bar" role="progressbar" aria-label="{{ $sending ? 'Time to the next email' : 'Time to the next test of port 25' }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (int) $percent }}">
+                    <div class="progress queue-bar" role="progressbar" aria-label="{{ $sending ? ($again ? 'Time to the next try' : 'Time to the next email') : 'Time to the next test of port 25' }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (int) $percent }}">
                         <div @class(['progress-bar', 'bg-warning' => $waiting]) data-queue-bar style="width: {{ $percent }}%"></div>
                     </div>
                 @endif
 
-                @if ($sending && $total > 1)
-                    <ol class="queue-steps" aria-label="The emails after it">
-                        @foreach (range(2, min(5, $total)) as $n)
-                            <li><span class="text-body-secondary">{{ $n === 2 ? '2nd' : ($n === 3 ? '3rd' : $n.'th') }}</span>
-                                <span class="tabular" data-queue-step="{{ $n - 1 }}">in {{ $span($left + $pace * ($n - 1)) }}</span></li>
-                        @endforeach
-                    </ol>
-                    <div class="small text-body-secondary">About one email every {{ $span($pace) }}, measured on the last ones.</div>
+                @if ($sending)
+                    @if (count($nextTries) > 1)
+                        <ol class="queue-steps" aria-label="The emails after it">
+                            @foreach (array_slice($nextTries, 1, 4) as $try)
+                                @php($n = $loop->iteration + 1)
+                                <li><span class="text-body-secondary">{{ $n === 2 ? '2nd' : ($n === 3 ? '3rd' : $n.'th') }}</span>
+                                    <span class="tabular" data-queue-step="{{ $try['at'] }}">in {{ $span(max(0, $try['at'] - $now)) }}</span></li>
+                            @endforeach
+                        </ol>
+                    @endif
+                    <div @class(['small text-body-secondary', 'mt-2' => count($nextTries) === 1])>
+                        @if ($triedBefore < $total)
+                            About one email every {{ $span($pace) }}, measured on the last ones.
+                        @endif
+                        @if ($triedBefore > 0)
+                            {{ $triedBefore === $total ? ($total === 1 ? 'The receiving server has not taken this email yet.' : 'The receiving servers have not taken these emails yet.') : number_format($triedBefore).' waiting '.($triedBefore === 1 ? 'email was' : 'emails were').' not taken at the first try.' }}
+                            The server keeps trying by itself and gives up after 5 days.
+                        @endif
+                    </div>
                 @elseif ($waiting)
                     <div class="small text-body-secondary mt-2">The emails are safe in the line. As soon as the test gets an answer, they go out again by themselves.</div>
                 @elseif (! $sending && $total > 0)

@@ -122,6 +122,9 @@ class MailQueueController extends Controller
             ] : null,
             'speedPending' => $this->queue->speedIsPending(),
             'minutesLeft' => $this->queue->minutesLeft(),
+            'nextTries' => $this->queue->nextTries(),
+            'triedBefore' => $this->queue->triedBefore(),
+            'pace' => $this->queue->pace(),
             'byDomain' => $byDomain,
             'domain' => $domain,
             'messages' => new LengthAwarePaginator($shown, $messages->count(), self::PER_PAGE, $page, [

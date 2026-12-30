@@ -6,6 +6,7 @@ use App\Models\Admin;
 use App\Models\Domain;
 use App\Models\EmailLog;
 use App\Models\User;
+use App\Support\Format;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
@@ -96,7 +97,7 @@ class MailQueueTest extends TestCase
             ->assertSeeInOrder(['Port 25 (outgoing)', 'Open', 'aspmx.l.google.com', '2/min', '118'])
             ->assertSee('12 fewer than an hour ago')
             ->assertSee('first@example.com')->assertSee('Offer for your site')
-            ->assertSee('Tried: port 25 gave no answer. It is tried again.')
+            ->assertSee('Tried: port 25 gave no answer.')
             ->assertSee('Waiting for its turn.')
             // Another website's emails are counted, not shown.
             ->assertSee('1 more email from other websites')
@@ -119,7 +120,7 @@ class MailQueueTest extends TestCase
         $this->travelTo(now()->startOfSecond());
         $at = now()->timestamp;
         $hours = array_map(fn (int $back) => ['at' => $at - 3600 * $back, 'sent' => $back === 2 ? 73 : 0, 'closed' => $back === 5 ? 1100 : 0], range(23, 0));
-        $this->report(['pace' => 40, 'hours' => $hours, 'latest' => [
+        $this->report(['pace' => 40, 'hours' => $hours, 'next' => array_map(fn (int $n) => ['at' => $at + 30 + 40 * $n, 'again' => false], range(0, 3)), 'latest' => [
             ['at' => $at - 10, 'kind' => 'sent', 'host' => 'mx.zoho.com'],
             ['at' => $at - 50, 'kind' => 'closed', 'host' => 'aspmx.l.google.com'],
         ]]);
@@ -132,6 +133,37 @@ class MailQueueTest extends TestCase
             ->assertSee('Empty in about 3m')
             ->assertSeeInOrder(['Last tries', 'Sent', 'mx.zoho.com', 'No answer', 'aspmx.l.google.com'])
             ->assertSee('73 sent, 0 tries without an answer')->assertSee('0 sent, 1,100 tries without an answer');
+    }
+
+    public function test_an_email_that_was_not_taken_shows_its_next_try(): void
+    {
+        $this->travelTo(now()->setTime(6, 0));
+        $at = now()->timestamp;
+        $try = fn (int $seconds, bool $again) => ['at' => $at + $seconds, 'again' => $again];
+        $list = fn (string $id, string $reason, ?int $next) => ['id' => $id, 'name' => 'deferred', 'at' => $at - 9000, 'size' => 1, 'from' => 'usman@hunario.com', 'to' => ["{$id}@example.com"], 'recipients' => 1, 'reason' => $reason]
+            + ($next === null ? [] : ['next' => $at + $next]);
+        $refused = 'connect to dead.example[192.0.2.1]:25: Connection refused';
+        $latest = ['pace' => 65, 'latest' => [['at' => $at - 100, 'kind' => 'other', 'host' => 'dead.example']]];
+
+        // Only emails their servers did not take: the last try was long ago, the next one is in ten minutes.
+        $this->report($latest + ['queue.total' => 2, 'queue.again' => 2, 'next' => [$try(600, true), $try(900, true)],
+            'queue.messages' => [$list('one', $refused, 600), $list('two', $refused, 900)]]);
+        $this->admin()->get('/admin/mail-queue')->assertOk()
+            ->assertSeeInOrder(['Next try', 'in 10 min 00 s', 'width: 14.3%', '2nd', 'in 15 min 00 s', 'The receiving servers have not taken these emails yet.', 'gives up after 5 days'], false)
+            ->assertSeeInOrder(['data-until="'.($at + 600).'"', 'data-queue-step="'.($at + 900).'"'], false)
+            ->assertSeeInOrder(['the receiving server refused the connection.', 'Next try about '.Format::local(now()->addMinutes(10))->format('H:i')])
+            ->assertDontSee('any moment now')->assertDontSee('Empty in about')->assertDontSee('About one email every');
+
+        // A new email goes before them.
+        $this->report($latest + ['queue.total' => 3, 'queue.again' => 1, 'next' => [$try(0, false), $try(65, false), $try(600, true)],
+            'queue.messages' => [$list('one', $refused, 600), $list('new', '', 0), $list('held', '', null)]]);
+        $this->get('/admin/mail-queue')->assertSeeInOrder(['New emails are out in about 3m', 'Sending: next email', 'trying now', 'in 1 min 05 s', 'in 10 min 00 s',
+            'About one email every 1 min 05 s', '1 waiting email was not taken at the first try.'])
+            ->assertSee('Goes out about '.Format::local(now())->format('H:i'));
+
+        // A report without these times (an older helper): one pace after the last try.
+        $this->report(['pace' => 65, 'latest' => [['at' => $at - 5, 'kind' => 'sent', 'host' => 'mx.zoho.com']]]);
+        $this->get('/admin/mail-queue')->assertSeeInOrder(['Sending: next email', 'in 1 min 00 s'])->assertDontSee('2nd');
     }
 
     public function test_the_bar_counts_down_to_the_next_test_while_the_port_is_closed(): void

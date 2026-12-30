@@ -15,8 +15,8 @@ Installed by deploy/mail-queue-install.sh as /usr/local/sbin/hunario-mail-queue
   Nothing is lost meanwhile: the emails stay in Postfix's queue.
 - Does what the two buttons on that page ask for: test port 25 now, or restart
   Postfix. Only these two, and not more often than CHECK_GAP and RESTART_GAP.
-- Writes what is waiting, the speed and the state of port 25 to a file the admin
-  panel reads.
+- Writes what is waiting, when each email is tried next, the speed and the state
+  of port 25 to a file the admin panel reads.
 
 Everything inside the site's folder is read and written as the web user, so a
 link placed there cannot lead root to another file.
@@ -36,6 +36,7 @@ import time
 SITE = "/www/wwwroot/hunario.com"
 WEB_USER = "www"
 MAIL_LOG = "/var/log/hunario-mail.log"
+SPOOL = "/var/spool/postfix"
 STATE_DIR = "/var/lib/hunario-queue"
 SHARED_DIR = SITE + "/storage/app/private/mail-queue"
 
@@ -59,6 +60,9 @@ ATTEMPT = re.compile(
     r"relay=(?P<relay>[^,]+),.*? status=(?P<status>\w+) \((?P<reply>.*)\)\s*$"
 )
 CONNECT = re.compile(r"connect to ([^\[\s]+)\[[^\]]*\]:25: (.*)$")
+TAKEN_UP = re.compile(r"^(?P<at>\S+) \S+ postfix/qmgr\[\d+\]: (?P<id>\w+): from=.*\(queue active\)$")
+PUT_OFF = re.compile(r"^\S+ \S+ postfix/smtp\[\d+\]: (?P<id>\w+): to=.*? status=deferred \((?P<reply>.*)\)\s*$")
+STARTED = re.compile(r"^(?P<at>\S+) \S+ postfix/master\[\d+\]: (?:reload|daemon started) -- ")
 
 
 # ---------- Postfix ----------
@@ -117,6 +121,43 @@ def queue():
     return messages
 
 
+def due_times():
+    """From when on Postfix may try each deferred email again: it keeps that as the time of the file."""
+    times = {}
+    for folder, _, names in os.walk(SPOOL + "/deferred"):
+        for name in names:
+            try:
+                times[name] = os.lstat(os.path.join(folder, name)).st_mtime
+            except OSError:
+                pass  # taken up a moment ago
+    return times
+
+
+def next_look(due, seen, every, now):
+    """When Postfix next goes through the deferred emails and takes one up that is due."""
+    due = max(due, now - 3)  # it may be at it right now
+    if seen is None:
+        return due + every
+    return seen + math.ceil((due - seen) / every) * every
+
+
+def plan(messages, due, log, last, pace, every, now):
+    """
+    Sets "next" of each email: about when its next try is through. Postfix takes a
+    deferred email up at its first look after the time of its file, and leaves the
+    pause of the chosen speed before every try, also when nothing else goes out.
+    """
+    def taken_up(message):
+        if message["id"] in due:
+            return next_look(due[message["id"]], log.looked, every, now)
+        return log.taken_up.get(message["id"], now)
+
+    at = last
+    for ready, message in sorted(((taken_up(m), m) for m in messages if m["name"] != "hold"), key=lambda pair: pair[0]):
+        at = max(max(at, ready) + pace, now)
+        message["next"] = int(at)
+
+
 # ---------- Log ----------
 
 def tail(path, limit):
@@ -151,6 +192,14 @@ def outcome(relay, status, reply):
     return None, relay.split("[")[0]
 
 
+def moment(text):
+    """The time at the start of a log line; None when it is not one."""
+    try:
+        return datetime.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
 def read_attempts(lines):
     result = []
     for line in lines:
@@ -159,9 +208,8 @@ def read_attempts(lines):
         found = ATTEMPT.match(line)
         if not found:
             continue
-        try:
-            at = datetime.datetime.fromisoformat(found["at"].replace("Z", "+00:00")).timestamp()
-        except ValueError:
+        at = moment(found["at"])
+        if at is None:
             continue
         kind, host = outcome(found["relay"], found["status"], found["reply"])
         result.append((at, kind, host))
@@ -169,20 +217,46 @@ def read_attempts(lines):
 
 
 class Log:
-    """The tries of Postfix: the whole log once, afterwards only its new lines."""
+    """What Postfix does: the whole log once, afterwards only its new lines."""
 
     def __init__(self):
-        self.tries = []
         self.place = None
+        self.forget()
+
+    def forget(self):
+        self.tries = []
+        self.taken_up = {}  # id of an email: when Postfix took it up last
+        self.put_off = {}   # id of an email: why its last try failed
+        self.looked = None  # when Postfix last went through the deferred emails, as far as the log tells
 
     def attempts(self):
         new = self.new_lines() if self.place else None
         if new is None:
-            lines, self.place = tail(MAIL_LOG, LOG_BYTES)
-            self.tries = read_attempts(tail(MAIL_LOG + ".1", LOG_BYTES)[0] + lines)
-        else:
-            self.tries += read_attempts(new)
+            new, self.place = tail(MAIL_LOG, LOG_BYTES)
+            new = tail(MAIL_LOG + ".1", LOG_BYTES)[0] + new
+            self.forget()
+        self.read(new)
         return self.tries
+
+    def read(self, lines):
+        self.tries += read_attempts(lines)
+        for line in lines:
+            if line.endswith("(queue active)"):
+                found = TAKEN_UP.match(line)
+                at = moment(found["at"]) if found else None
+                if at is None:
+                    continue
+                self.taken_up[found["id"]] = at
+                if found["id"] in self.put_off:
+                    self.looked = at  # only such a look brings a deferred email back
+            elif " status=deferred " in line:
+                found = PUT_OFF.match(line)
+                if found:
+                    self.put_off[found["id"]] = found["reply"]
+            elif "postfix/master[" in line:
+                found = STARTED.match(line)
+                if found:
+                    self.looked = moment(found["at"]) or self.looked  # the first look is right at the start
 
     def new_lines(self):
         """None when the log was replaced (every night) and has to be read again."""
@@ -385,10 +459,17 @@ def look_after_speed(wanted):
 
 
 def pace(tries, since, delay):
-    """Seconds from one email to the next: what the last ones took, else a guess."""
+    """
+    Seconds from one email to the next: what the last ones took, else a guess.
+    Longer gaps are left out: then there was nothing to send.
+    """
     times = [at for at, _, _ in tries[-12:] if at >= since]
-    gaps = sorted(b - a for a, b in zip(times, times[1:]) if 1 <= b - a <= max(60, 4 * delay))
+    gaps = sorted(b - a for a, b in zip(times, times[1:]) if 1 <= b - a <= delay + 45)
     return round(gaps[len(gaps) // 2] if len(gaps) >= 3 else delay + 5)
+
+
+def was_tried(message):
+    return message["reason"] != "" and "deferred transport" not in message["reason"]
 
 
 def by_hour(tries, now):
@@ -460,6 +541,15 @@ def round_trip(state, now, log):
         state["answer"]["at"] = int(time.time())
     messages = queue()
     speed = look_after_speed(wanted_speed())
+    rhythm = pace(tries, state.get("since", 0), speed["delay"])
+    for message in messages:
+        if not message["reason"]:
+            # Postfix does not tell the reason of an email it has taken up again.
+            message["reason"] = log.put_off.get(message["id"], "")[:300]
+    if not line["paused"]:
+        every = seconds(setting("queue_run_delay")) or 300
+        plan(messages, due_times(), log, tries[-1][0] if tries else 0, rhythm, every, now)
+    coming = sorted((m for m in messages if "next" in m), key=lambda m: m["next"])
 
     # How the line grew or shrank: compared with the count of an hour ago.
     history = [h for h in state.get("history", []) if h[0] >= now - 3900]
@@ -487,7 +577,9 @@ def round_trip(state, now, log):
         },
         "line": line,
         "speed": speed,
-        "pace": pace(tries, state.get("since", 0), speed["delay"]),
+        "pace": rhythm,
+        # The next tries, soonest first; "again" when the email was tried before.
+        "next": [{"at": m["next"], "again": was_tried(m)} for m in coming[:5]],
         "latest": [{"at": int(at), "kind": kind or "other", "host": host} for at, kind, host in tries[:-9:-1]],
         "hours": by_hour(tries, now),
         "sent": {
@@ -497,6 +589,7 @@ def round_trip(state, now, log):
         },
         "queue": {
             "total": len(messages),
+            "again": sum(was_tried(m) for m in messages),
             "change_hour": len(messages) - hour_ago[-1][1] if hour_ago else None,
             "by_domain": by_domain,
             "messages": messages[:MAX_MESSAGES],

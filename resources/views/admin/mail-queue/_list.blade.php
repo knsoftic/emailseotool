@@ -4,6 +4,7 @@
 @php
     $time = fn (?int $at) => $at ? Format::local(Carbon::createFromTimestamp($at)) : null;
     $clock = fn (?int $at) => ($t = $time($at)) === null ? '—' : ($t->isSameDay(Format::local(now())) ? $t->format('H:i') : $t->format('d M H:i'));
+    $nextTry = fn (array $m) => ($m['tried'] ? 'Next try' : 'Goes out').' about '.$clock($m['next']->timestamp).'.';
 @endphp
 
 @if ($status !== null)
@@ -41,7 +42,7 @@
                         </div>
                         <div class="text-break mt-1">{{ $m['from'] }}</div>
                         <div class="text-break">to {{ implode(', ', $m['to']) }}@if ($m['recipients'] > count($m['to'])) and {{ $m['recipients'] - count($m['to']) }} more @endif</div>
-                        <div class="text-body-secondary mt-1">{{ $m['reason'] }}</div>
+                        <div class="text-body-secondary mt-1">{{ $m['reason'] }}@if ($m['next']) {{ $nextTry($m) }}@endif</div>
                     </li>
                 @endforeach
             </ul>
@@ -59,7 +60,7 @@
                                 <td class="small text-break">{{ $m['from'] }}</td>
                                 <td class="small text-break">{{ implode(', ', $m['to']) }}@if ($m['recipients'] > count($m['to'])) <span class="text-body-secondary">and {{ $m['recipients'] - count($m['to']) }} more</span>@endif</td>
                                 <td class="small text-break">{{ ($subjects[$m['id']] ?? null) ?: '(no subject)' }}</td>
-                                <td class="small text-body-secondary">{{ $m['reason'] }}</td>
+                                <td class="small text-body-secondary">{{ $m['reason'] }}@if ($m['next']) <span class="d-block text-nowrap">{{ $nextTry($m) }}</span>@endif</td>
                             </tr>
                         @endforeach
                     </tbody>
